@@ -13,3 +13,11 @@ module ActiveSupport
     # Add more helper methods to be used by all tests here...
   end
 end
+
+require "inertia_rails/testing"
+
+InertiaRails::Testing.install!
+
+class ActionDispatch::IntegrationTest
+  include InertiaRails::Testing::Helpers
+end

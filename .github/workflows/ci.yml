@@ -71,6 +71,19 @@ jobs:
         with:
           bundler-cache: true
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Install JS dependencies and build assets
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+        run: |
+          yarn install --check-files
+          yarn build
+          yarn build:css
+
       - name: Run tests
         env:
           RAILS_ENV: test

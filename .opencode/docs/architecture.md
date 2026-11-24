@@ -27,7 +27,7 @@ Current state (what is built):
 | Area | Status |
 | --- | --- |
 | Project skeleton: Rails 8.1 + SQLite + Solid Queue/Cache/Cable + Kamal deploy + CI | built |
-| Frontend scaffold: Inertia + React + Vite + Tailwind | not started |
+| Frontend scaffold: Inertia + React (esbuild) + Tailwind (CLI) | built |
 | Product tracking (add an amazon.com.mx URL, list with current price) | not started |
 | Price history and scheduled checks | not started |
 | Target-price alerts (in-app) | not started |
@@ -54,8 +54,8 @@ rows in the same change.
 
 | # | Question | Resolved by |
 | --- | --- | --- |
-| 1 | Ruby pin drift: `Gemfile` and `mise.toml` pin Ruby 4.0.10 while `.ruby-version` and `Dockerfile` `ARG RUBY_VERSION` still say 4.0.7 — production builds fail on the version check until all four agree | `000-project-setup.md` §5 step 1 |
-| 2 | `nojx` in production: Puppeteer needs a browser inside the Docker runtime image; the cache path and permissions for the non-root `rails` user are unverified | `000-project-setup.md` §2.10 and §5 step 9 |
+| 1 | ~~Ruby pin drift~~ — resolved by 000 (2026-11-24): `Gemfile`, `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` all name 4.0.10 | `000-project-setup.md` §5 step 1 (done) |
+| 2 | ~~`nojx` in production~~ — resolved by 000 (2026-11-24): `docker build -t dip .` passes; the runtime image ships node v26 and `/opt/puppeteer-cache` (chrome + chrome-headless-shell) owned by `rails:rails` | `000-project-setup.md` §2.10 and §5 step 9 (done) |
 | 3 | Price-check cadence (hourly is proposed), pacing against amazon.com.mx, and whether the sweep is per product or global | `002-price-checks.md`, at plan time |
 | 4 | Alert semantics: one alert per target hit or per drop, and how an alert re-arms | `003-target-alerts.md`, at plan time |
 | 5 | Remove semantics: delete the product and its history, or archive | `004-manage-tracking.md`, at plan time |
@@ -63,20 +63,22 @@ rows in the same change.
 
 ## 2. Stack
 
-- **Ruby 4.0.10**, pinned in `Gemfile` and `mise.toml`. `.ruby-version` and
-  `Dockerfile`'s `ARG RUBY_VERSION` must name the same version (they say 4.0.7
-  today — see §1.2 #1). Change the pins together or not at all.
+- **Ruby 4.0.10**, pinned in `Gemfile`, `mise.toml`, `.ruby-version` and
+  `Dockerfile`'s `ARG RUBY_VERSION` — all four agree as of 000 (see §1.2 #1).
+  Change the pins together or not at all.
 - **Rails ~> 8.1** (8.1.4.1 installed), `config.load_defaults 8.1`.
 - **SQLite** (`sqlite3` gem). Development and test use one database each
   (`storage/development.sqlite3`, `storage/test.sqlite3`); production is
   multi-DB (`storage/production{,_cache,_queue,_cable}.sqlite3`) with per-DB
   migration paths (`db/cache_migrate`, `db/queue_migrate`, `db/cable_migrate`).
   The schema source of truth is `db/schema.rb` — no app tables yet.
-- **UI: Inertia + React.** As of 2026-11-24 the scaffold still runs esbuild
-  (`jsbundling-rails`) + Tailwind 4 CLI (`cssbundling-rails`) + Turbo/Stimulus,
-  with `inertia_rails` 3.23.0 in the Gemfile but unwired. Feature 000 replaces
-  the pipeline with Vite Ruby + `@inertiajs/react` + `@inertiajs/vite` +
-  `@tailwindcss/vite`, and the frontend tree moves to `app/frontend/`.
+- **UI: Inertia + React.** Since 000 (2026-11-24) the pipeline is the
+  skeleton's own: `jsbundling-rails` + esbuild bundles
+  `app/frontend/entrypoints/inertia.jsx` (with a manual page registry) into
+  `app/assets/builds/application.js`, `cssbundling-rails` +
+  `@tailwindcss/cli` compiles `app/frontend/entrypoints/application.css`
+  into `application.css`, and `inertia_rails` 3.23.0 is wired up
+  (initializer, `InertiaController`, `HomeController`, test hookup).
   `turbo-rails` and `stimulus-rails` stay in the Gemfile, unused — no
   Turbo/Stimulus code is written (interview decision 2026-11-24).
 - **Background work:** Solid Queue, running inside Puma in production
@@ -109,8 +111,9 @@ Commands the build agent runs (always through the project's own entry points):
 ```
 install         bundle install && yarn install
 console         bin/rails console
-server          bin/dev                    (foreman: bin/rails server + bin/vite dev)
-build           yarn build                 (vite build → public/vite)
+server          bin/dev                    (foreman: bin/rails server + both watchers)
+build           yarn build                 (esbuild → app/assets/builds/application.js)
+build css       yarn build:css             (Tailwind CLI → app/assets/builds/application.css)
 test            bin/rails test
 test one file   bin/rails test test/integration/root_test.rb
 migrate         bin/rails db:migrate
@@ -125,10 +128,12 @@ This list is authoritative from feature 000 onward. A feature doc's verify step
 and `implement-feature`'s final verification both come from here, so every line
 must be copy-pasteable on a clean checkout of this machine.
 
-**Before 000 lands** (true on 2026-11-24): `yarn build` runs esbuild,
-`yarn build:css` runs the Tailwind CLI, `bin/dev` runs `yarn build --watch` +
-`yarn build:css --watch`, and `nojx` is not installed. Feature 000 replaces the
-first three and adds the last.
+**Since 000** (2026-11-24): `yarn build` runs esbuild →
+`app/assets/builds/application.js`, `yarn build:css` runs the Tailwind CLI →
+`application.css`, `bin/dev` runs the rails server + both watchers, and
+`nojx` is installed from `package.json` (invoked as
+`node_modules/.bin/nojx`). `bin/setup` builds both assets because the root
+test renders the layout (`javascript_include_tag` resolves exactly).
 
 ## 3. Domain map
 
@@ -144,9 +149,9 @@ where a thing lives.
   `app/jobs/application_job.rb`.
 - `ApplicationController` — `allow_browser versions: :modern`; all controllers
   inherit it. `app/controllers/application_controller.rb`.
-- `InertiaController` (after 000) — base for every Inertia page controller;
-  shared props go through `inertia_share` here. The generator creates it at
-  `app/controllers/inertia_controller.rb`.
+- `InertiaController` — base for every Inertia page controller; shared props go
+  through `inertia_share` here. Lives at `app/controllers/inertia_controller.rb`
+  (created by 000).
 - `Dip::Application` — Rails application config, `config/application.rb`.
 
 ### Target domain (to be built, name things this way)
@@ -235,6 +240,10 @@ against this repo's own files. They override general style advice.
   nouns, never `get_` or `fetch_`.
 - Redirects after a mutation use `status: :see_other`; failed form renders use
   `status: :unprocessable_content`.
+- **Verbatim snippets must lint.** Ruby written into a feature doc as exact
+  contents must pass `bin/rubocop` as written: `rubocop-rails-omakase` runs
+  with zero local overrides (§2), so no trailing commas in literals and no
+  hand-rolled layout.
 - Jobs are idempotent and accept ids, never records.
 - A job that must run on a schedule is registered in `config/recurring.yml` and
   runs through Solid Queue; the job itself still accepts an id and re-checks
@@ -276,7 +285,7 @@ against this repo's own files. They override general style advice.
 - **Inertia assertions:** responses are asserted through
   `InertiaRails::Testing` (shipped with `inertia_rails` 3.23.0,
   `lib/inertia_rails/testing.rb`): its `inertia` helper exposes `component`,
-  `props` and `flash`. Feature 000 wires it up in `test/test_helper.rb`.
+  `props` and `flash`. Wired up in `test/test_helper.rb` since 000.
 - **Every new surface is tested for:** the happy path, the failure path, and —
   for jobs — a second run being idempotent.
 - **External systems:** the `nojx` CLI is the only one. As of 2026-11-24 there

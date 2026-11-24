@@ -1,0 +1,9 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/forms";
+
+@theme static {
+  --color-ink: #1c1917;
+  --color-surface: #fafaf9;
+  --color-accent: #0f766e;
+  --color-danger: #b91c1c;
+}

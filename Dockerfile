@@ -8,7 +8,7 @@
 # For a containerized dev environment, see Dev Containers: https://guides.rubyonrails.org/getting_started_with_devcontainer.html
 
 # Make sure RUBY_VERSION matches the Ruby version in .ruby-version
-ARG RUBY_VERSION=4.0.7
+ARG RUBY_VERSION=4.0.10
 FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
 
 # Rails app lives here
@@ -26,6 +26,10 @@ ENV RAILS_ENV="production" \
     BUNDLE_PATH="/usr/local/bundle" \
     BUNDLE_WITHOUT="development" \
     LD_PRELOAD="/usr/local/lib/libjemalloc.so"
+
+# Puppeteer downloads its browser here during `yarn install`; the runtime
+# `rails` user reads the same path when `nojx` scrapes.
+ENV PUPPETEER_CACHE_DIR=/opt/puppeteer-cache
 
 # Throw-away build stage to reduce size of final image
 FROM base AS build
@@ -68,9 +72,6 @@ RUN bundle exec bootsnap precompile -j 1 app/ lib/
 RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
 
 
-RUN rm -rf node_modules
-
-
 # Final stage for app image
 FROM base
 
@@ -78,6 +79,11 @@ FROM base
 RUN groupadd --system --gid 1000 rails && \
     useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash
 USER 1000:1000
+
+# Node + the Puppeteer browser cache, needed by `nojx` at runtime
+COPY --chown=rails:rails --from=build /usr/local/node /usr/local/node
+ENV PATH=/usr/local/node/bin:$PATH
+COPY --chown=rails:rails --from=build /opt/puppeteer-cache /opt/puppeteer-cache
 
 # Copy built artifacts: gems, application
 COPY --chown=rails:rails --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"

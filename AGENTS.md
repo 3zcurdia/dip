@@ -1,21 +1,22 @@
 # AGENTS.md
 
-Rails 8.1 app "dip": SQLite, Turbo/Stimulus, Tailwind v4 + esbuild, Solid Queue/Cache/Cable, deployed with Kamal. Currently a near-empty skeleton (no app models or routes yet beyond `/up`).
+Rails 8.1 app "dip": SQLite, Inertia + React on esbuild + Tailwind v4 via the CSS CLI (the `turbo-rails`/`stimulus-rails` gems sit unused), Solid Queue/Cache/Cable, deployed with Kamal. Near-empty scaffold: no app models yet; `GET /` renders the Inertia home component (`home/index`) and `/up` is the health check.
 
 ## Toolchain quirks
 
-- Ruby is pinned to **4.0.10** in `Gemfile` and `mise.toml`. `.ruby-version` still says 4.0.7 — trust the Gemfile/mise, and don't "fix" one without the other.
+- Ruby is pinned to **4.0.10** in `Gemfile`, `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` — all four agree; change them together or not at all.
 - `mise.toml` loads env vars from `.env` (`_.file = ".env"`); `.env` is gitignored and not required to run tests.
-- Assets are **not** checked in (`app/assets/builds` is gitignored). They must be built: `yarn build` (esbuild) and `yarn build:css` (Tailwind 4 CLI). In dev, run `bin/dev` (foreman via `Procfile.dev`: rails server + both watchers). A bare `bin/rails server` serves stale or missing JS/CSS.
+- Frontend assets are **not** checked in (`app/assets/builds` is gitignored). Sources live in `app/frontend/` (entrypoints + pages) and build with `yarn build` (esbuild → `app/assets/builds/application.js`) and `yarn build:css` (Tailwind CLI → `application.css`). `bin/setup` runs both, and `bin/dev` (foreman via `Procfile.dev`: rails server + both watchers) keeps them fresh — a bare `bin/rails server` on a checkout that never built raises `Propshaft::MissingAssetError`.
 - Linting is `rubocop-rails-omakase` with zero local overrides — use `bin/rubocop`, don't fight the style.
 
 ## Commands
 
 - Setup: `bin/setup` (bundle + yarn + `db:prepare`; `--skip-server` in scripts/CI)
 - Dev: `bin/dev` (port 3000 default)
-- Tests: `bin/rails test` (minitest, parallelized, `fixtures :all`); single file: `bin/rails test test/models/foo_test.rb`. System tests are disabled (`config.generators.system_tests = nil`).
+- Tests: `bin/rails test` (minitest, parallelized, `fixtures :all`); single file: `bin/rails test test/models/foo_test.rb`. System tests are disabled (`config.generators.system_tests = nil`). Inertia responses are asserted with the `inertia` helper (wired in `test/test_helper.rb`).
+- nojx smoke: `node_modules/.bin/nojx https://example.com --scrape '{"title":{"css":"h1","type":"value","value":"text"}}'` — the Puppeteer-based scraper CLI; prints one JSON object on stdout, exits non-zero with `Error:` on stderr when the page fails.
 - Full local gate: `bin/ci` — order matters and is stricter than GitHub CI: setup → rubocop → `bin/bundler-audit` → `yarn audit` → `bin/brakeman --exit-on-warn --exit-on-error` → `bin/rails test` → `env RAILS_ENV=test bin/rails db:seed:replant`. Run it before claiming done.
-- GitHub CI (`.github/workflows/ci.yml`) runs brakeman, bundler-audit, rubocop, then `bin/rails db:test:prepare test`. Test job installs `libvips` and `node-gyp` (needed by `image_processing`).
+- GitHub CI (`.github/workflows/ci.yml`) runs brakeman, bundler-audit, rubocop, then sets up Node (`.node-version`), runs `yarn install --check-files` + `yarn build` + `yarn build:css` (the test renders the layout, so built assets must exist) and `bin/rails db:test:prepare test`. Test job installs `libvips` and `node-gyp` (needed by `image_processing`); `PUPPETEER_SKIP_DOWNLOAD` skips Chrome for `nojx` on CI.
 
 ## Database
 
