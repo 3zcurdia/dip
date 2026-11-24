@@ -7,6 +7,7 @@ gem "propshaft"
 gem "sqlite3", ">= 2.1"
 gem "puma", ">= 5.0"
 
+gem "inertia_rails"
 gem "jsbundling-rails"
 gem "turbo-rails"
 gem "stimulus-rails"

@@ -1,0 +1,309 @@
+# Dip — Architecture
+
+Shared context for every agent working on this project. It describes the system
+as it exists today, the target domain it is growing toward, and the rules every
+plan and every change must follow. When this file and the code disagree, the
+code wins and this file is fixed in the same change.
+
+Written by `init-context` on 2026-11-24 at commit `6cd739e`. Revised the same
+day: no accounts and no sign-in at all, and tracked products are amazon.com.mx
+product pages.
+
+---
+
+## 1. Product
+
+Dip is a self-hosted price tracker with no accounts. It watches product pages
+on **amazon.com.mx** on a recurring schedule, keeps a timestamped price history
+per product, and raises an in-app alert when a price reaches the user's target,
+so the user buys at the right moment instead of re-checking pages by hand. It
+differs from a spreadsheet or open browser tabs in that it re-scrapes the pages
+itself (via the `nojx` CLI) and remembers every price. There is no
+authentication of any kind (user decision, 2026-11-24): anyone who can reach
+the deployed app can use it in full.
+
+Current state (what is built):
+
+| Area | Status |
+| --- | --- |
+| Project skeleton: Rails 8.1 + SQLite + Solid Queue/Cache/Cable + Kamal deploy + CI | built |
+| Frontend scaffold: Inertia + React + Vite + Tailwind | not started |
+| Product tracking (add an amazon.com.mx URL, list with current price) | not started |
+| Price history and scheduled checks | not started |
+| Target-price alerts (in-app) | not started |
+| Tracking management (edit, pause, remove) | not started |
+
+Keep this table honest. A row flips to `built` in the same change that builds
+it, never before. This product does not charge money, so the table carries no
+`Payments` row and no `Analytics events` row (see §1.1).
+
+### 1.1 Monetization
+
+- **Model and price:** None — Dip is a personal tool with no accounts (product
+  interview, 2026-11-24): no pricing model of any kind.
+- **Conversion event:** None — there is no paying conversion.
+- **Payment provider:** None — no provider, and no feature doc adds one.
+- **Free boundary:** Not applicable — the entire tool is free to whoever can
+  reach it.
+
+If monetization ever becomes a goal, this block is rewritten before any payments
+feature is planned, and the status table gains `Payments` and `Analytics events`
+rows in the same change.
+
+### 1.2 Open questions
+
+| # | Question | Resolved by |
+| --- | --- | --- |
+| 1 | Ruby pin drift: `Gemfile` and `mise.toml` pin Ruby 4.0.10 while `.ruby-version` and `Dockerfile` `ARG RUBY_VERSION` still say 4.0.7 — production builds fail on the version check until all four agree | `000-project-setup.md` §5 step 1 |
+| 2 | `nojx` in production: Puppeteer needs a browser inside the Docker runtime image; the cache path and permissions for the non-root `rails` user are unverified | `000-project-setup.md` §2.10 and §5 step 9 |
+| 3 | Price-check cadence (hourly is proposed), pacing against amazon.com.mx, and whether the sweep is per product or global | `002-price-checks.md`, at plan time |
+| 4 | Alert semantics: one alert per target hit or per drop, and how an alert re-arms | `003-target-alerts.md`, at plan time |
+| 5 | Remove semantics: delete the product and its history, or archive | `004-manage-tracking.md`, at plan time |
+| 6 | `turbo-rails` and `stimulus-rails` stay in the Gemfile unused (interview decision 2026-11-24) — keep or remove in a later cleanup | not a feature; decide with the user |
+
+## 2. Stack
+
+- **Ruby 4.0.10**, pinned in `Gemfile` and `mise.toml`. `.ruby-version` and
+  `Dockerfile`'s `ARG RUBY_VERSION` must name the same version (they say 4.0.7
+  today — see §1.2 #1). Change the pins together or not at all.
+- **Rails ~> 8.1** (8.1.4.1 installed), `config.load_defaults 8.1`.
+- **SQLite** (`sqlite3` gem). Development and test use one database each
+  (`storage/development.sqlite3`, `storage/test.sqlite3`); production is
+  multi-DB (`storage/production{,_cache,_queue,_cable}.sqlite3`) with per-DB
+  migration paths (`db/cache_migrate`, `db/queue_migrate`, `db/cable_migrate`).
+  The schema source of truth is `db/schema.rb` — no app tables yet.
+- **UI: Inertia + React.** As of 2026-11-24 the scaffold still runs esbuild
+  (`jsbundling-rails`) + Tailwind 4 CLI (`cssbundling-rails`) + Turbo/Stimulus,
+  with `inertia_rails` 3.23.0 in the Gemfile but unwired. Feature 000 replaces
+  the pipeline with Vite Ruby + `@inertiajs/react` + `@inertiajs/vite` +
+  `@tailwindcss/vite`, and the frontend tree moves to `app/frontend/`.
+  `turbo-rails` and `stimulus-rails` stay in the Gemfile, unused — no
+  Turbo/Stimulus code is written (interview decision 2026-11-24).
+- **Background work:** Solid Queue, running inside Puma in production
+  (`SOLID_QUEUE_IN_PUMA: true`). Recurring schedules live in
+  `config/recurring.yml`.
+- **Caching, queue, cable:** Solid Cache/Queue/Cable, each with its own schema
+  file (`db/cache_schema.rb`, `db/queue_schema.rb`, `db/cable_schema.rb`) —
+  never edit those by hand, and remember one migration does not migrate all of
+  them.
+- **Auth:** none — Dip has no accounts, no sessions and no sign-in (user
+  decision, 2026-11-24). The only boundary is the network: it is self-hosted
+  behind Thruster and must not be exposed to the public internet as-is.
+- **Scraping:** the `nojx` npm CLI (Puppeteer-based), invoked as a subprocess.
+  Release one scrapes amazon.com.mx product pages only.
+- **Testing:** Minitest via `bin/rails test`, parallelized, `fixtures :all`;
+  system tests are disabled (`config.generators.system_tests = nil`). Inertia
+  responses are asserted with `InertiaRails::Testing`.
+- **Lint:** `rubocop-rails-omakase` via `bin/rubocop`, zero local overrides.
+  No JS linter and no typechecker as of 2026-11-24 (JSX, no TypeScript).
+- **File storage:** Active Storage is available (`image_processing`, libvips)
+  but unused.
+- **Deploy:** Kamal (`bin/kamal`) to 192.168.0.1, local registry
+  `localhost:5555`, Thruster in front, SQLite + Active Storage on the
+  `dip_storage` volume; secrets via `.kamal/secrets` + `RAILS_MASTER_KEY`.
+- **Unused gems:** `jbuilder` is in the Gemfile but nothing renders JSON with
+  it; `turbo-rails` and `stimulus-rails` are present but unused (see above).
+
+Commands the build agent runs (always through the project's own entry points):
+
+```
+install         bundle install && yarn install
+console         bin/rails console
+server          bin/dev                    (foreman: bin/rails server + bin/vite dev)
+build           yarn build                 (vite build → public/vite)
+test            bin/rails test
+test one file   bin/rails test test/integration/root_test.rb
+migrate         bin/rails db:migrate
+reset test db   bin/rails db:test:prepare
+lint            bin/rubocop
+security        bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+full pipeline   bin/ci                     (setup, rubocop, bundler-audit, yarn audit, brakeman, tests, seed replant)
+nojx smoke      node_modules/.bin/nojx https://example.com --scrape '{"title":{"css":"h1","type":"value","value":"text"}}'
+```
+
+This list is authoritative from feature 000 onward. A feature doc's verify step
+and `implement-feature`'s final verification both come from here, so every line
+must be copy-pasteable on a clean checkout of this machine.
+
+**Before 000 lands** (true on 2026-11-24): `yarn build` runs esbuild,
+`yarn build:css` runs the Tailwind CLI, `bin/dev` runs `yarn build --watch` +
+`yarn build:css --watch`, and `nojx` is not installed. Feature 000 replaces the
+first three and adds the last.
+
+## 3. Domain map
+
+One subsection per bounded area, one line per concept, each naming the file
+that owns it. A reader who has never opened the repo should be able to predict
+where a thing lives.
+
+### Core (exists today)
+
+- `ApplicationRecord` — abstract Active Record base; every model inherits it.
+  `app/models/application_record.rb`.
+- `ApplicationJob` — abstract Active Job base; every job inherits it.
+  `app/jobs/application_job.rb`.
+- `ApplicationController` — `allow_browser versions: :modern`; all controllers
+  inherit it. `app/controllers/application_controller.rb`.
+- `InertiaController` (after 000) — base for every Inertia page controller;
+  shared props go through `inertia_share` here. The generator creates it at
+  `app/controllers/inertia_controller.rb`.
+- `Dip::Application` — Rails application config, `config/application.rb`.
+
+### Target domain (to be built, name things this way)
+
+- `Product` — one tracked product = one amazon.com.mx product URL. Owns its
+  title, image URL, source URL, target price (integer minor units + currency),
+  tracking state (`active` | `paused`, string enum) and its
+  last-scrape-failure marker. `app/models/product.rb`.
+- `PriceObservation` — one timestamped price reading of a product (integer
+  minor units + currency). A product's price history is its ordered
+  observations. `app/models/price_observation.rb`.
+- `Alert` — an in-app target-price notice for a product, with read/unread
+  state. `app/models/alert.rb`.
+- `Nojx::Client` — thin wrapper over the `nojx` CLI: given a URL and a selector
+  spec, returns parsed JSON or a failure; holds no domain logic.
+  `app/services/nojx/client.rb`.
+- `Prices::CheckJob` — one scheduled sweep over due products: records
+  observations, records scrape failures, raises alerts.
+  `app/jobs/prices/check_job.rb`.
+- Later: shops beyond amazon.com.mx (amazon.com and others), currency
+  conversion, chart components, notification channels beyond in-app.
+
+Plans that touch this area build toward these names. A plan that needs to
+diverge says so explicitly in its design-considered section and updates this
+file.
+
+## 4. Where code lives
+
+| Kind of code | Location | Rule |
+| --- | --- | --- |
+| Domain behavior | `app/models/` | First choice. Rich models, concerns for shared traits. |
+| Multi-source orchestration | `app/services/<Noun>/<Verb>.rb` | `Klass.call(**kwargs)` wrapping `new(...).call`. Only when a use case spans several models *and* an external source. |
+| CLI and provider clients | `app/services/<provider>/` | Thin wrappers around an HTTP or CLI boundary (e.g. `app/services/nojx/`). No domain logic. |
+| HTTP boundary | `app/controllers/` | One resource per controller. Every action renders Inertia (`render inertia: ...`). Strong parameters, never the raw hash. |
+| Access rules | — | None: Dip has no accounts and no authorization of any kind (user decision, 2026-11-24). A future access gate is a product decision that arrives in a feature doc and updates `§8`; one is never added silently. |
+| Background work | `app/jobs/<Namespace>/<Name>Job.rb` | `perform(id)`; `find_by` then `return unless`; the job calls a model or service, it holds no logic. |
+| Inertia pages | `app/frontend/pages/<controller>/<action>.jsx` | Component name = `controller_path/action_name` (e.g. `home/index`). Default export is the page. |
+| React components | `app/frontend/components/` | Shared UI primitives. Page-local JSX stays in the page file until it repeats. |
+| Frontend entrypoints | `app/frontend/entrypoints/` | Exactly two files: `inertia.jsx` (Inertia app) and `application.css` (Tailwind + theme tokens). |
+| Views | `app/views/layouts/application.html.erb` | The only ERB layout; renders the Inertia root. No per-action ERB templates. |
+| Tests | `test/`, mirroring `app/` | Minitest: `test/models/`, `test/services/`, `test/jobs/`, `test/integration/` for pages. |
+| Docs | `.opencode/docs/` | `architecture.md` and `features/`, updated in the same change as the code they describe. |
+
+**The one layer rule:** models and services own decisions; controllers and jobs
+stay thin and absorb nothing. The recorded exception: an orchestration service
+that spans several models *and* an external source — the scrape-and-record flow
+— lives in `app/services/` and is allowed to coordinate.
+
+## 5. Design rules
+
+These come from the Ruby on Rails stack profile used at init time, verified
+against this repo's own files. They override general style advice.
+
+1. **Deep modules.** Prefer one class or method with a small interface that does
+   a lot, over many small ones that each do a little. A public method that only
+   delegates to another object is a red flag.
+2. **Long methods that do one coherent thing are fine.** Do not extract a
+   private method called once just to give a paragraph a name. Extract when the
+   piece is independently reusable or independently testable.
+3. **Information hiding.** A model owns its invariants; callers should not need
+   to know its columns to use it. Input normalization lives at the model.
+4. **Define errors out of existence.** Prefer idempotent entry points and
+   `find_or_create_by` over raise-and-rescue. Return `nil` or an empty relation
+   for "nothing to do". Raise only for programmer errors and unrecoverable
+   external failures.
+5. **Pull complexity downward.** If either the caller or the callee must be
+   complicated, make the callee complicated.
+6. **General-purpose over special-purpose.** When adding a method for one
+   caller, ask whether a slightly more general signature serves two. Avoid
+   methods named after their caller.
+7. **Comments state contracts** — what it returns, when it returns nothing —
+   never a restatement of the code.
+8. **Consistency beats local elegance.** Match the naming and layout already in
+   the codebase.
+9. **Design it twice** for any new model or public interface.
+
+### Rails specifics that follow from the rules
+
+- Uniqueness is both a database index and a validation.
+- Foreign keys always; `dependent:` chosen deliberately.
+- Enums use string values, not integers.
+- Money is integer minor units plus a currency. Never floats.
+- Times are stored UTC; a day boundary is stated explicitly in the feature doc
+  that needs one (prices come from amazon.com.mx, MXN).
+- Scopes return relations; single-value class methods are named as questions or
+  nouns, never `get_` or `fetch_`.
+- Redirects after a mutation use `status: :see_other`; failed form renders use
+  `status: :unprocessable_content`.
+- Jobs are idempotent and accept ids, never records.
+- A job that must run on a schedule is registered in `config/recurring.yml` and
+  runs through Solid Queue; the job itself still accepts an id and re-checks
+  state on every run.
+- There is no user scoping (no accounts). Do not add per-record ownership or
+  user columns unless a feature doc introduces accounts.
+
+## 6. Interface conventions
+
+- **Inertia + React for every screen.** Server-rendered ERB is limited to the
+  application layout and the Inertia page payload. The narrow case that earns
+  an exception: none planned — Dip has no public marketing or document pages.
+  Turbo/Stimulus is not used (the gems sit in the Gemfile unused).
+- **Component library:** none installed as of 2026-11-24 (no shadcn, no Radix,
+  no Headless UI). Shared primitives go to `app/frontend/components/` the
+  second time a piece of markup repeats; Tailwind utility classes come before
+  any hand-written CSS. If a component library is ever adopted, this line
+  changes first.
+- **Color and theme:** tokens are declared in
+  `app/frontend/entrypoints/application.css` inside a Tailwind v4 `@theme`
+  block: `--color-ink`, `--color-surface`, `--color-accent`, `--color-danger`.
+  Light theme only; there is no theme switcher. The banned shortcut: hex or rgb
+  literals in JSX — use the token classes (`text-ink`, `bg-surface`,
+  `bg-accent`, `text-danger`).
+- **State handling:** forms use Inertia's `useForm` (configured with
+  `withAllErrors: true`) and render inline field errors from the errors hash;
+  lists render an explicit empty state whenever their prop is `[]`; a
+  submitting control disables itself while the visit is in flight; unread
+  alerts surface as a badge count.
+- **Accessibility floor:** every input has a `<label>`, every control is
+  keyboard reachable with a visible focus ring, product images carry `alt` set
+  to the product title, and text meets WCAG AA contrast against its background.
+
+## 7. Testing contract
+
+- **Runner:** Minitest via `bin/rails test`, parallelized with `fixtures :all`.
+  Tests live in `test/` mirroring `app/`, named `*_test.rb`; each test name
+  reads `test <observable behavior>`.
+- **Inertia assertions:** responses are asserted through
+  `InertiaRails::Testing` (shipped with `inertia_rails` 3.23.0,
+  `lib/inertia_rails/testing.rb`): its `inertia` helper exposes `component`,
+  `props` and `flash`. Feature 000 wires it up in `test/test_helper.rb`.
+- **Every new surface is tested for:** the happy path, the failure path, and —
+  for jobs — a second run being idempotent.
+- **External systems:** the `nojx` CLI is the only one. As of 2026-11-24 there
+  is no stubbing pattern; 002 introduces one (the wrapper's binary path is
+  injectable) and records the file that shows the pattern here.
+- **Done means:** `bin/ci` exits zero (setup, rubocop, bundler-audit,
+  `yarn audit`, brakeman, `bin/rails test`, seed replant) and every acceptance
+  criterion in the feature doc is referenced by a passing test.
+
+## 8. Security and data
+
+- **Never logged, never returned to a client:** raw scraped page HTML beyond
+  the fields stored on a product or observation, and anything held in
+  `config/credentials.yml.enc`.
+  `config/initializers/filter_parameter_logging.rb` stays in force.
+- **Access control:** there is none — Dip has no accounts, no sessions and no
+  sign-in (user decision, 2026-11-24). Every visitor can read and change
+  everything. The only boundary is the network: Dip is self-hosted behind
+  Thruster and must never be exposed to the public internet without an access
+  gate — which would be a product decision arriving in a feature doc, never a
+  silent addition.
+- **Secrets:** Rails secrets in `config/credentials.yml.enc` with
+  `config/master.key` (gitignored, excluded in `.dockerignore`); local
+  non-secret config in `.env` (gitignored, loaded by `mise.toml`); deploy
+  credentials in `.kamal/secrets`. Nothing secret is ever committed or copied
+  into an image.
+- **CSRF:** Rails' `protect_from_forgery` with the token from `csrf_meta_tags`;
+  Inertia sends it on every visit.
+- **Rate limiting:** none. Dip is self-hosted behind Thruster with no
+  unauthenticated surface to protect. Revisit only if that changes.
