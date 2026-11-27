@@ -7,3 +7,21 @@ duplicate_target:
   title: Duplicado existente
   source_url: https://www.amazon.com.mx/dp/B0DUPE01
   image_url: https://m.media-amazon.com/images/I/dupe.jpg
+
+checkable_watch:
+  title: Cafetera espresso
+  source_url: https://www.amazon.com.mx/dp/B0WATCH01
+  image_url: https://m.media-amazon.com/images/I/watch01.jpg
+  status: active
+
+paused_watch:
+  title: Cafetera descontinuada
+  source_url: https://www.amazon.com.mx/dp/B0PAUSED01
+  image_url: https://m.media-amazon.com/images/I/paused01.jpg
+  status: paused
+
+failing_watch:
+  title: Molino de cafe
+  source_url: https://www.amazon.com.mx/dp/B0FAIL01
+  image_url: https://m.media-amazon.com/images/I/fail01.jpg
+  status: active

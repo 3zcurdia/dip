@@ -3,11 +3,15 @@ class Product < ApplicationRecord
 
   scope :ordered, -> { order(created_at: :desc, id: :desc) }
 
+  # The sweep iterates this: active products in a stable checking order.
+  scope :checkable, -> { where(status: "active").order(id: :asc) }
+
   # Rails applies this on assignment and before validation.
   normalizes :source_url, with: ->(source_url) { Product.normalize_url(source_url) if source_url.present? }
 
   validates :title, presence: true
   validates :source_url, presence: true, uniqueness: true
+  validates :status, presence: true, inclusion: { in: [ "active", "paused" ] }
   validate :source_url_is_amazon_mx_product_page
 
   # Contract: returns the canonical stored form of an amazon.com.mx product
@@ -48,6 +52,27 @@ class Product < ApplicationRecord
     return 0 if first.nil? || last.nil? || first.id == last.id
 
     last.price_cents - first.price_cents
+  end
+
+  # Contract: marks a check as run at `at` and clears any earlier scrape
+  # failure marker. Returns true. Raises ActiveRecord::RecordInvalid on
+  # validation failure (programmer error). Creates no observation.
+  def record_success!(at: Time.current)
+    update!(last_checked_at: at, last_scrape_failed_at: nil, last_scrape_error: nil)
+    true
+  end
+
+  # Contract: marks a failed check at `at` and stores the failure message
+  # truncated to 255 characters, leaving the last known price untouched.
+  # Returns true. Raises ActiveRecord::RecordInvalid on validation failure
+  # (programmer error). Creates no observation.
+  def record_failure!(message:, at: Time.current)
+    update!(
+      last_checked_at: at,
+      last_scrape_failed_at: at,
+      last_scrape_error: message.to_s.truncate(255)
+    )
+    true
   end
 
   private

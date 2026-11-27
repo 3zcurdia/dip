@@ -29,7 +29,7 @@ Current state (what is built):
 | Project skeleton: Rails 8.1 + SQLite + Solid Queue/Cache/Cable + Kamal deploy + CI | built |
 | Frontend scaffold: Inertia + React (esbuild) + Tailwind (CLI) | built |
 | Product tracking (add an amazon.com.mx URL, list with current price) | built |
-| Price history and scheduled checks | not started |
+| Price history and scheduled checks | built |
 | Target-price alerts (in-app) | not started |
 | Tracking management (edit, pause, remove) | not started |
 
@@ -56,7 +56,7 @@ rows in the same change.
 | --- | --- | --- |
 | 1 | ~~Ruby pin drift~~ — resolved by 000 (2026-11-24): `Gemfile`, `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` all name 4.0.10 | `000-project-setup.md` §5 step 1 (done) |
 | 2 | ~~`nojx` in production~~ — resolved by 000 (2026-11-24): `docker build -t dip .` passes; the runtime image ships node v26 and `/opt/puppeteer-cache` (chrome + chrome-headless-shell) owned by `rails:rails` | `000-project-setup.md` §2.10 and §5 step 9 (done) |
-| 3 | Price-check cadence (hourly is proposed), pacing against amazon.com.mx, and whether the sweep is per product or global | `002-price-checks.md`, at plan time |
+| 3 | ~~Price-check cadence~~ — resolved by 002 (2026-11-26): hourly at minute 7 with a 5-second sleep between scrapes (pacing), one single sweep over `Product.checkable` rather than per-product fan-out | `002-price-checks.md` §2.1 (E2, E3) |
 | 4 | Alert semantics: one alert per target hit or per drop, and how an alert re-arms | `003-target-alerts.md`, at plan time |
 | 5 | Remove semantics: delete the product and its history, or archive | `004-manage-tracking.md`, at plan time |
 | 6 | `turbo-rails` and `stimulus-rails` stay in the Gemfile unused (interview decision 2026-11-24) — keep or remove in a later cleanup | not a feature; decide with the user |
@@ -155,10 +155,11 @@ where a thing lives.
   (created by 000).
 - `Dip::Application` — Rails application config, `config/application.rb`.
 - `Product` — one tracked product = one amazon.com.mx product URL; owns its
-  title, image URL and source URL (normalized by Rails `normalizes`) plus its
-  ordered price observations. Target price, tracking state and the
-  last-scrape-failure marker arrive with 003, 004 and 002.
-  `app/models/product.rb` (built by 001).
+  title, image URL and source URL (normalized by Rails `normalizes`), its
+  ordered price observations, its tracking status (`active`/`paused`), and
+  its last-check state (`last_checked_at`, `last_scrape_failed_at`,
+  `last_scrape_error`, added by 002). Target price arrives with 003.
+  `app/models/product.rb` (built by 001, extended by 002).
 - `PriceObservation` — one timestamped price reading of a product (integer
   minor units + currency). A product's price history is its ordered
   observations. `app/models/price_observation.rb` (built by 001).
@@ -169,14 +170,21 @@ where a thing lives.
   to normalize and validate, scrapes it once via `Nojx::Client`, and creates
   the product plus its first observation in one transaction.
   `app/services/products/create.rb` (built by 001).
+- `Prices::ParsePrice` — the shared price-text rule: scraped price text →
+  integer cents, or nil when unparseable; used by both the add flow and the
+  re-check. `app/services/prices/parse_price.rb` (built by 002).
+- `Prices::Recheck` — one check of one product: scrape once, then append one
+  `PriceObservation` on success or record the failure on the `Product`.
+  `app/services/prices/recheck.rb` (built by 002).
+- `Prices::CheckJob` — the scheduled sweep over `Product.checkable`: one
+  recheck per active product, paced between scrapes, recording per-product
+  failures without ever aborting the sweep. `app/jobs/prices/check_job.rb`
+  (built by 002; raises alerts with 003).
 
 ### Target domain (to be built, name things this way)
 
 - `Alert` — an in-app target-price notice for a product, with read/unread
   state. `app/models/alert.rb`.
-- `Prices::CheckJob` — one scheduled sweep over due products: records
-  observations, records scrape failures, raises alerts.
-  `app/jobs/prices/check_job.rb`.
 - Later: shops beyond amazon.com.mx (amazon.com and others), currency
   conversion, chart components, notification channels beyond in-app.
 

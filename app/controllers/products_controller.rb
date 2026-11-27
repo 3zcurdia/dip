@@ -3,6 +3,39 @@ class ProductsController < InertiaController
     render inertia: "products/index", props: { products: products_props }
   end
 
+  # Contract: one product's price history — current price from the latest
+  # observation plus the full ordered observation list. 404 when the id
+  # names no product.
+  def show
+    product = Product.includes(:price_observations).find(params[:id])
+    latest = product.current_observation
+    observations = product.price_observations.chronological
+
+    render inertia: "products/show", props: {
+      product: {
+        id: product.id,
+        title: product.title,
+        image_url: product.image_url,
+        source_url: product.source_url,
+        status: product.status,
+        price_cents: latest&.price_cents,
+        currency: latest&.currency,
+        change_cents: product.price_change_cents,
+        observations_count: observations.size,
+        last_checked_at: product.last_checked_at,
+        last_scrape_failed_at: product.last_scrape_failed_at,
+        last_scrape_error: product.last_scrape_error
+      },
+      observations: observations.map do |observation|
+        {
+          price_cents: observation.price_cents,
+          currency: observation.currency,
+          observed_at: observation.observed_at
+        }
+      end
+    }
+  end
+
   def create
     product = Products::Create.call(url: product_params[:url])
 

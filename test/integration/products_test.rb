@@ -23,8 +23,13 @@ class ProductsTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     inertia.props[:products].each do |product|
-      assert_equal 0, product[:change_cents]
-      assert_equal 1, product[:observations_count]
+      if product[:title] == "Cafetera espresso"
+        assert_equal 2, product[:observations_count]
+        assert_equal(-20_000, product[:change_cents])
+      else
+        assert_equal 0, product[:change_cents]
+        assert_equal 1, product[:observations_count]
+      end
     end
 
     added = inertia.props[:products].find { |product| product[:title] == "La silla gamer" }

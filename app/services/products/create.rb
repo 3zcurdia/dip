@@ -33,7 +33,7 @@ class Products::Create
     return product if product.errors.where(:source_url).any?
 
     data = Nojx::Client.call(url: product.source_url, spec_path: SPEC_PATH)
-    price_cents = data && price_to_cents(data["price"])
+    price_cents = data && Prices::ParsePrice.call(text: data["price"])
     if data.nil? || data["title"].blank? || price_cents.nil? || price_cents <= 0
       product.errors.add(:base, "Scrape failed: the product page could not be read, nothing was saved.")
       return product
@@ -55,15 +55,4 @@ class Products::Create
   private
 
   attr_reader :url
-
-  # Contract: "$1,234.56" and "MX$1,234.56" become 123456 cents; anything
-  # that is not digits with an optional two-digit fraction returns nil and
-  # the caller reports a scrape failure.
-  def price_to_cents(text)
-    digits = text.to_s.gsub(/[[:alpha:]\s$]/, "").delete(",")
-    match = digits.match(/\A(\d+)(?:\.(\d{2}))?\z/)
-    return nil unless match
-
-    match[1].to_i * 100 + match[2].to_i
-  end
 end

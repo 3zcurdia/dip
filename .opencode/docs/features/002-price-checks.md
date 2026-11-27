@@ -1,6 +1,6 @@
 # Feature: Price checks
 
-**Status:** draft
+**Status:** done
 **Author:** plan agent, approved by {{user}}
 **Date:** 2026-11-25
 **Architecture version:** commit `e34a3d3` of `.opencode/docs/architecture.md`
@@ -330,14 +330,14 @@ Builds on 001 built truth: 001's migration, models, `Nojx::Client`, selector spe
 
 The builder ticks these in the doc before reporting done.
 
-- [ ] Every file in §2 exists at the exact path written there
-- [ ] Every test in §4 exists with the exact name and passes
-- [ ] `bin/rubocop` reports no offenses
-- [ ] `yarn build` exits zero
-- [ ] Every acceptance criterion in §1.4 is referenced by a passing test or a green §5 verify command
-- [ ] No authorization logic added anywhere (`grep -rn "current_user\|Current\.\|before_action :authenticate\|Pundit\|CanCan" app/controllers/ app/models/` returns nothing)
-- [ ] No deprecated framework API used
-- [ ] `architecture.md` updated if any name, table or rule changed
+- [x] Every file in §2 exists at the exact path written there
+- [x] Every test in §4 exists with the exact name and passes
+- [x] `bin/rubocop` reports no offenses
+- [x] `yarn build` exits zero
+- [x] Every acceptance criterion in §1.4 is referenced by a passing test or a green §5 verify command
+- [x] No authorization logic added anywhere (`grep -rn "current_user\|Current\.\|before_action :authenticate\|Pundit\|CanCan" app/controllers/ app/models/` returns nothing)
+- [x] No deprecated framework API used
+- [x] `architecture.md` updated if any name, table or rule changed
 
 ---
 
@@ -347,7 +347,12 @@ Filled by the builder. **What** was done differently from the plan: the section 
 
 | # | Plan section | Plan said | Built instead |
 | --- | --- | --- | --- |
-| D1 | | | |
+| D1 | §3 fixtures (lines 256–267) plus §5 step 5 | Append `watch_first` + `watch_second` for `checkable_watch` (two observations) and re-run only `test/models/product_test.rb` | 001's `test/integration/products_test.rb:21` (`"GET /products shows zero change for single observation products"`) asserted every index product has `change_cents == 0` / `observations_count == 1`, which the new fixture breaks (`Expected: 0, Actual: -20000`). Test name kept; it now asserts zero change / one observation for every product except `checkable_watch` and asserts `checkable_watch` shows `observations_count == 2`, `change_cents == -20000`. User-approved 2026-11-26. |
+| D2 | §5 step 8 verify command | `bin/rails runner "puts Rails.application.config.recurring.inspect"` shows the prices_check entry | That method does not exist: Solid Queue 1.7.2 reads `config/recurring.yml` in `SolidQueue::Configuration` at scheduler boot, never populating `Rails.application.config`. Replaced (user-chosen 2026-11-27) with a plain YAML assertion that `config/recurring.yml`'s `production.prices_check` equals the exact §2.11 block; additionally confirmed out-of-band that `RAILS_ENV=production bin/rails solid_queue:check` reports the config valid and the parsed task keys include `prices_check`. |
+| D3 | §3 (line 270) + §4 (line 309): fake `nojx` "(introduced by 001; reused here)" | The 001 fake binary is reused unchanged; §4 names captcha and unparseable-price tests | 001's fake only keyed `B0FAIL` (exit 1), `B0NOTJSON`, and a default success. Added two scenarios: `*B0CAPTCHA*` → JSON with `"price": null`, `*B0BADPRICE*` → nonblank unparseable price `"no disponible"` (needed by the `recheck_test` captcha and unparseable-price tests). Production default and the existing scenarios untouched. |
+| D4 | §2.11 (line 244): hardcoded `SLEEP_BETWEEN_SCRAPES = 5` | The sweep sleeps 5s between scrapes, unconditionally | Job tests zero the constant in `setup` and restore it in `teardown`, so the four `check_job_test` runs don't sleep ~15s each. Production value and in-job behavior unchanged; pacing itself is not an acceptance criterion. |
+| D5 | §2.2 signatures (lines 109, 114) vs §2.4 call sites (lines 162, 164) | `record_success!(at: Time)` / `record_failure!(message:, at:)`, called by `Prices::Recheck` with no arguments | Both methods take `at:` with default `Time.current`, so §2.4's zero-argument calls and §2.2's explicit-time form both hold; no caller passes anything else. |
+| D6 | §2.1 (line 62) lists `inertia_controller.rb` as read-only vs §6 grep (line 338) | The §6 authorization grep must return nothing across `app/controllers/` and `app/models/` | The grep matched the 000 scaffold's commented `Current.user` example at `app/controllers/inertia_controller.rb:4`. 001's §7 D3 claimed to have removed it, but `git log -- app/controllers/inertia_controller.rb` shows the file untouched since commit `e34a3d3` — the removal never landed. Removed the one comment line (comment only, no logic), exactly as 001's approved D3 specified; grep now returns nothing. |
 
 ---
 
@@ -363,11 +368,112 @@ Filled by the builder, one entry per deviation in §7. **Why** the plan and real
 
 ```
 D1
-  Cause: {{one of the five}}
-  Evidence: {{file, line, and the failure or conflict that exposed it}}
-  Why the plan missed it: {{the specific assumption that was wrong}}
-  Fix applied: {{what was changed}}
-  Follow-up: {{none | update architecture.md §N | re-plan as NNN}}
+  Cause: plan-gap
+  Evidence: `bin/rails test test/integration/products_test.rb` failed at
+  test/integration/products_test.rb:26 with `Expected: 0 / Actual: -20000`
+  right after the §3 fixtures were appended (2026-11-26).
+  Why the plan missed it: §3 named the fixture rows to add and §5 step 5
+  verified only `test/models/product_test.rb`; it never re-ran 001's index
+  test, which asserted a fixture-global invariant (every product has exactly
+  one observation) that the two-reading `checkable_watch` row violates.
+  Fix applied: 001's test keeps its name and its coverage of the
+  single-observation products, and additionally asserts `checkable_watch`
+  shows `observations_count == 2` and `change_cents == -20000`
+  (user-approved, 2026-11-26).
+  Follow-up: none — no architecture rule contradicted; the invariant now
+  reads from the fixture data instead of assuming it.
+```
+
+```
+D2
+  Cause: plan-gap
+  Evidence: §5 step 8's `bin/rails runner "puts
+  Rails.application.config.recurring.inspect"` failed with `undefined method
+  'recurring' for an instance of Rails::Application::Configuration`
+  (2026-11-26). `config/recurring.yml` is loaded by
+  SolidQueue::Configuration (solid_queue-1.7.2
+  lib/solid_queue/configuration.rb:42, 271–277) when the scheduler process
+  boots — no Rails-level accessor exists.
+  Why the plan missed it: it assumed the recurring schedule lands on
+  `Rails.application.config` like other YAML config; Solid Queue has never
+  exposed such an accessor, and the plan never ran its own verify command
+  against the pinned solid_queue version (1.7.2).
+  Fix applied: step 8 now verifies with a plain YAML assertion that
+  `config/recurring.yml`'s `production.prices_check` equals the exact §2.11
+  block (user-chosen, 2026-11-27). Out-of-band evidence kept:
+  `RAILS_ENV=production bin/rails solid_queue:check` prints "Solid Queue
+  configuration is valid." (exit 0) and the parsed recurring task keys are
+  `["clear_solid_queue_finished_jobs", "prices_check"]`; a negative control
+  with a malformed schedule exits 1, proving the validator parses the block.
+  Follow-up: none — architecture.md §2's command list does not reference
+  `config.recurring`, so no architecture section carries the wrong claim.
+```
+
+```
+D3
+  Cause: plan-gap
+  Evidence: §4 lines 293–294 name "records failure … on unparseable price"
+  and "treats captcha page with no price as failure" tests, but
+  test/support/bin/fake_nojx (as built by 001) only had `B0FAIL`,
+  `B0NOTJSON` and the default success — no URL could yield a null or
+  unparseable price (2026-11-26).
+  Why the plan missed it: it listed the new test scenarios and called the
+  fake "reused" without checking that 001's fake had no scenario for a
+  captcha page or bad price text.
+  Fix applied: added `*B0CAPTCHA*` (JSON with `"price": null`) and
+  `*B0BADPRICE*` (nonblank unparseable price) cases to the fake; the two
+  001 scenarios and the production binary default are untouched.
+  Follow-up: none — architecture.md §7 documents the stubbing pattern
+  (URL-keyed fake), not its scenario list, and remains accurate.
+```
+
+```
+D4
+  Cause: plan-gap
+  Evidence: §2.11 hardcodes `SLEEP_BETWEEN_SCRAPES = 5` while §4 defines
+  four `check_job_test` tests, each sweeping the whole `checkable` set
+  (4+ products) — an unstubbed suite would sleep 60s+ per run (2026-11-26).
+  Why the plan missed it: it specified the pacing constant but never said
+  how tests would avoid paying it.
+  Fix applied: `check_job_test` swaps the constant to 0 in `setup` and
+  restores the original in `teardown`; production value and in-job sleep
+  behavior unchanged, assertions unchanged.
+  Follow-up: none.
+```
+
+```
+D5
+  Cause: plan-gap
+  Evidence: §2.2 writes `record_success!(at: Time)` /
+  `record_failure!(message: String, at: Time)` with no defaults, while
+  §2.4 line 162 says `Prices::Recheck` "calls product.record_success!" and
+  "calls product.record_failure!" with no arguments (2026-11-26).
+  Why the plan missed it: the pseudo-signatures and the prose call sites
+  were written independently and disagree on whether `at:` is required.
+  Fix applied: both methods take `at:` with default `Time.current`, which
+  satisfies both readings; Recheck calls `record_failure!(message:)` and
+  `record_success!` as §2.4 describes.
+  Follow-up: none.
+```
+
+```
+D6
+  Cause: stale-context
+  Evidence: §6's grep returned app/controllers/inertia_controller.rb:4 —
+  the scaffold's commented `Current.user` example. 001's §7 D3 records
+  "Removed that one comment line", but `git log -- app/controllers/
+  inertia_controller.rb` shows the file has only ever been touched by
+  commit e34a3d3, which added the line — the claimed removal never landed
+  (2026-11-27).
+  Why the plan missed it: §2.1 trusted 001's deviation record as built
+  truth (001 is `done`) instead of running §6's own grep before writing
+  the checklist.
+  Fix applied: removed the one comment line (comment only, no logic; the
+  `inertia_share` guidance comments stay) — executing 001's already-approved
+  D3; §6's grep now returns nothing.
+  Follow-up: none in architecture.md — every §1/§3/§4/§8 statement stays
+  true; the stale claim lives in `001-track-products.md` §7 D3, and this
+  entry corrects the record for the next planner.
 ```
 
 Set `Status: done` only after §7 and §8 are filled and every §6 box is ticked.

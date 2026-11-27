@@ -43,4 +43,49 @@ class ProductTest < ActiveSupport::TestCase
     assert_equal 239_900, product.current_price_cents
     assert_equal newest, product.current_observation
   end
+
+  test "status defaults to active on create" do
+    product = Product.create!(title: "La silla gamer", source_url: "https://www.amazon.com.mx/dp/B0STAT01")
+
+    assert_equal "active", product.status
+  end
+
+  test "checkable excludes paused products" do
+    active = Product.create!(title: "Activo", source_url: "https://www.amazon.com.mx/dp/B0CHK01")
+    paused = Product.create!(title: "Pausado", source_url: "https://www.amazon.com.mx/dp/B0CHK02", status: "paused")
+
+    checkable = Product.checkable
+
+    assert_kind_of ActiveRecord::Relation, checkable
+    assert_includes checkable, active
+    refute_includes checkable, paused
+    assert checkable.all? { |product| product.status == "active" }
+  end
+
+  test "record_failure sets failure marker without observation" do
+    product = Product.create!(title: "La silla gamer", source_url: "https://www.amazon.com.mx/dp/B0STAT03")
+    at = Time.current.utc
+
+    assert_no_difference "PriceObservation.count" do
+      assert product.record_failure!(message: "page unreachable", at: at)
+    end
+
+    product.reload
+    assert_equal at, product.last_checked_at
+    assert_equal at, product.last_scrape_failed_at
+    assert_equal "page unreachable", product.last_scrape_error
+  end
+
+  test "record_success clears failure marker" do
+    product = Product.create!(title: "La silla gamer", source_url: "https://www.amazon.com.mx/dp/B0STAT04")
+    product.record_failure!(message: "captcha page", at: Time.current.utc)
+    at = Time.current.utc
+
+    assert product.record_success!(at: at)
+
+    product.reload
+    assert_equal at, product.last_checked_at
+    assert_nil product.last_scrape_failed_at
+    assert_nil product.last_scrape_error
+  end
 end
