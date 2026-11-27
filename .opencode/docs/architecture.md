@@ -28,7 +28,7 @@ Current state (what is built):
 | --- | --- |
 | Project skeleton: Rails 8.1 + SQLite + Solid Queue/Cache/Cable + Kamal deploy + CI | built |
 | Frontend scaffold: Inertia + React (esbuild) + Tailwind (CLI) | built |
-| Product tracking (add an amazon.com.mx URL, list with current price) | not started |
+| Product tracking (add an amazon.com.mx URL, list with current price) | built |
 | Price history and scheduled checks | not started |
 | Target-price alerts (in-app) | not started |
 | Tracking management (edit, pause, remove) | not started |
@@ -71,7 +71,8 @@ rows in the same change.
   (`storage/development.sqlite3`, `storage/test.sqlite3`); production is
   multi-DB (`storage/production{,_cache,_queue,_cable}.sqlite3`) with per-DB
   migration paths (`db/cache_migrate`, `db/queue_migrate`, `db/cable_migrate`).
-  The schema source of truth is `db/schema.rb` — no app tables yet.
+  The schema source of truth is `db/schema.rb` — app tables so far:
+  `products` and `price_observations` (added by 001).
 - **UI: Inertia + React.** Since 000 (2026-11-24) the pipeline is the
   skeleton's own: `jsbundling-rails` + esbuild bundles
   `app/frontend/entrypoints/inertia.jsx` (with a manual page registry) into
@@ -153,21 +154,26 @@ where a thing lives.
   through `inertia_share` here. Lives at `app/controllers/inertia_controller.rb`
   (created by 000).
 - `Dip::Application` — Rails application config, `config/application.rb`.
+- `Product` — one tracked product = one amazon.com.mx product URL; owns its
+  title, image URL and source URL (normalized by Rails `normalizes`) plus its
+  ordered price observations. Target price, tracking state and the
+  last-scrape-failure marker arrive with 003, 004 and 002.
+  `app/models/product.rb` (built by 001).
+- `PriceObservation` — one timestamped price reading of a product (integer
+  minor units + currency). A product's price history is its ordered
+  observations. `app/models/price_observation.rb` (built by 001).
+- `Nojx::Client` — thin wrapper over the `nojx` CLI: given a URL and a
+  selector spec, returns parsed JSON or nil; holds no domain logic.
+  `app/services/nojx/client.rb` (built by 001).
+- `Products::Create` — add-flow orchestration: assigns the URL for `Product`
+  to normalize and validate, scrapes it once via `Nojx::Client`, and creates
+  the product plus its first observation in one transaction.
+  `app/services/products/create.rb` (built by 001).
 
 ### Target domain (to be built, name things this way)
 
-- `Product` — one tracked product = one amazon.com.mx product URL. Owns its
-  title, image URL, source URL, target price (integer minor units + currency),
-  tracking state (`active` | `paused`, string enum) and its
-  last-scrape-failure marker. `app/models/product.rb`.
-- `PriceObservation` — one timestamped price reading of a product (integer
-  minor units + currency). A product's price history is its ordered
-  observations. `app/models/price_observation.rb`.
 - `Alert` — an in-app target-price notice for a product, with read/unread
   state. `app/models/alert.rb`.
-- `Nojx::Client` — thin wrapper over the `nojx` CLI: given a URL and a selector
-  spec, returns parsed JSON or a failure; holds no domain logic.
-  `app/services/nojx/client.rb`.
 - `Prices::CheckJob` — one scheduled sweep over due products: records
   observations, records scrape failures, raises alerts.
   `app/jobs/prices/check_job.rb`.
@@ -288,9 +294,13 @@ against this repo's own files. They override general style advice.
   `props` and `flash`. Wired up in `test/test_helper.rb` since 000.
 - **Every new surface is tested for:** the happy path, the failure path, and —
   for jobs — a second run being idempotent.
-- **External systems:** the `nojx` CLI is the only one. As of 2026-11-24 there
-  is no stubbing pattern; 002 introduces one (the wrapper's binary path is
-  injectable) and records the file that shows the pattern here.
+- **External systems:** the `nojx` CLI is the only one. The stubbing pattern
+  (introduced by 001, 2026-11-25): `Nojx::Client.call` takes an injectable
+  `bin:` keyword whose default is `Nojx::Client.default_bin`; tests point it
+  at the fake executable `test/support/bin/fake_nojx` (prints canned JSON or
+  exits 1, keyed off the URL) — client tests pass `bin:` directly, create and
+  integration tests set `Nojx::Client.default_bin` in setup and reset it in
+  teardown. Production keeps `node_modules/.bin/nojx`.
 - **Done means:** `bin/ci` exits zero (setup, rubocop, bundler-audit,
   `yarn audit`, brakeman, `bin/rails test`, seed replant) and every acceptance
   criterion in the feature doc is referenced by a passing test.

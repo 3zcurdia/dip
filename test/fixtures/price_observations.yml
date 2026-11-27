@@ -1,0 +1,11 @@
+first_reading:
+  product: added_product
+  price_cents: 249900
+  currency: MXN
+  observed_at: 2026-11-24 10:00:00 UTC
+
+only_reading:
+  product: duplicate_target
+  price_cents: 99900
+  currency: MXN
+  observed_at: 2026-11-24 10:00:00 UTC

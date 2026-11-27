@@ -1,0 +1,5 @@
+{
+  "title": { "css": "#productTitle", "type": "value", "value": "text" },
+  "price": { "css": ".a-price .a-offscreen", "type": "value", "value": "text" },
+  "image": { "css": "#landingImage", "type": "value", "value": "attr:src" }
+}

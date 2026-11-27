@@ -1,0 +1,9 @@
+added_product:
+  title: La silla gamer
+  source_url: https://www.amazon.com.mx/dp/B0EXAMPLE1
+  image_url: https://m.media-amazon.com/images/I/example1.jpg
+
+duplicate_target:
+  title: Duplicado existente
+  source_url: https://www.amazon.com.mx/dp/B0DUPE01
+  image_url: https://m.media-amazon.com/images/I/dupe.jpg
