@@ -1,6 +1,6 @@
 # Feature: Target alerts
 
-**Status:** draft
+**Status:** building
 **Author:** plan agent, approved by {{user}}
 **Date:** 2026-11-25
 **Architecture version:** commit `e34a3d3` of `.opencode/docs/architecture.md`

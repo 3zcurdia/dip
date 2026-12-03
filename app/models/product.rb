@@ -1,5 +1,6 @@
 class Product < ApplicationRecord
   has_many :price_observations, dependent: :destroy
+  has_many :alerts, dependent: :destroy
 
   scope :ordered, -> { order(created_at: :desc, id: :desc) }
 
@@ -12,7 +13,10 @@ class Product < ApplicationRecord
   validates :title, presence: true
   validates :source_url, presence: true, uniqueness: true
   validates :status, presence: true, inclusion: { in: [ "active", "paused" ] }
+  validates :target_price_cents, numericality: { greater_than: 0 }, allow_nil: true
+  validates :target_currency, presence: true
   validate :source_url_is_amazon_mx_product_page
+  validate :target_text_is_positive_price
 
   # Contract: returns the canonical stored form of an amazon.com.mx product
   # URL — https scheme, downcased host, query and fragment dropped, path
@@ -75,6 +79,58 @@ class Product < ApplicationRecord
     true
   end
 
+  # Contract: the target price as the user types it, formatted as decimal
+  # pesos with two digits ("3000.00" for 300000 cents); nil when no target
+  # is set. Raises nothing.
+  def target_text
+    return nil if target_price_cents.nil?
+
+    "#{target_price_cents / 100}.#{format("%02d", target_price_cents % 100)}"
+  end
+
+  # Contract: parses the typed target through Prices::ParsePrice, so the
+  # add-time target and the scraped price share one money rule. Blank or nil
+  # clears the target; text that is unparseable or not a positive price
+  # leaves the current target untouched and makes the record invalid with an
+  # error on :target_text. Raises nothing.
+  def target_text=(raw)
+    @target_text_invalid = false
+
+    if raw.blank?
+      self.target_price_cents = nil
+      return
+    end
+
+    cents = Prices::ParsePrice.call(text: raw)
+    if cents.nil? || cents <= 0
+      @target_text_invalid = true
+      return
+    end
+
+    self.target_price_cents = cents
+    self.target_currency = "MXN"
+  end
+
+  # Contract: true when the product carries a target price; false otherwise.
+  # Raises nothing.
+  def target_set?
+    target_price_cents.present?
+  end
+
+  # Contract: true when price_cents is at or below the target; false when no
+  # target is set or the price is unknown. Raises nothing.
+  def target_hit_by?(price_cents)
+    return false if target_price_cents.nil? || price_cents.nil?
+
+    price_cents <= target_price_cents
+  end
+
+  # Contract: true when at least one unread alert exists for this product;
+  # false otherwise. Raises nothing.
+  def has_unread_alert?
+    alerts.unread.exists?
+  end
+
   private
 
   def source_url_is_amazon_mx_product_page
@@ -87,5 +143,9 @@ class Product < ApplicationRecord
     errors.add(:source_url, "must be an amazon.com.mx product page URL") unless amazon_mx && product_path
   rescue URI::InvalidURIError
     errors.add(:source_url, "must be an amazon.com.mx product page URL")
+  end
+
+  def target_text_is_positive_price
+    errors.add(:target_text, "must be a positive price") if @target_text_invalid
   end
 end

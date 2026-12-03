@@ -76,4 +76,55 @@ class ProductsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_match(/scrape/i, inertia.props[:errors][:base].join(" "))
   end
+
+  test "POST /products with valid target saves and shows target" do
+    post products_url, params: { product: { url: "https://www.amazon.com.mx/dp/B0INTTGT01", target_text: "3000.00" } }
+
+    assert_response :see_other
+    product = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0INTTGT01")
+    assert_equal 300_000, product.target_price_cents
+    assert_equal "MXN", product.target_currency
+
+    get products_url
+
+    row = inertia.props[:products].find { |item| item[:id] == product.id }
+    assert_equal 300_000, row[:target_price_cents]
+    assert_equal "MXN", row[:target_currency]
+    assert_equal false, row[:has_unread_alert]
+  end
+
+  test "POST /products with invalid target renders errors unprocessable_content" do
+    assert_no_difference "Product.count" do
+      post products_url, params: { product: { url: "https://www.amazon.com.mx/dp/B0INTTGT02", target_text: "0" } }
+    end
+
+    assert_response :unprocessable_content
+    assert_equal "products/index", inertia.component
+    assert_match(/positive price/, inertia.props[:errors][:target_text].join(" "))
+  end
+
+  test "PATCH /products/:id changes the target and retargets future checks" do
+    product = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0TARGET01")
+
+    patch product_url(product), params: { product: { target_text: "2500.00" } }
+
+    assert_response :see_other
+    assert_redirected_to product_url(product)
+
+    product.reload
+    assert_equal 250_000, product.target_price_cents
+    assert product.target_hit_by?(250_000)
+    assert product.target_hit_by?(249_900)
+    refute product.target_hit_by?(250_100)
+  end
+
+  test "PATCH /products/:id with blank target clears the target" do
+    product = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0TARGET01")
+
+    patch product_url(product), params: { product: { target_text: "" } }
+
+    assert_response :see_other
+    assert_nil product.reload.target_price_cents
+    refute product.target_hit_by?(100)
+  end
 end

@@ -7,37 +7,16 @@ class ProductsController < InertiaController
   # observation plus the full ordered observation list. 404 when the id
   # names no product.
   def show
-    product = Product.includes(:price_observations).find(params[:id])
-    latest = product.current_observation
-    observations = product.price_observations.chronological
+    product = Product.includes(:price_observations, :alerts).find(params[:id])
 
     render inertia: "products/show", props: {
-      product: {
-        id: product.id,
-        title: product.title,
-        image_url: product.image_url,
-        source_url: product.source_url,
-        status: product.status,
-        price_cents: latest&.price_cents,
-        currency: latest&.currency,
-        change_cents: product.price_change_cents,
-        observations_count: observations.size,
-        last_checked_at: product.last_checked_at,
-        last_scrape_failed_at: product.last_scrape_failed_at,
-        last_scrape_error: product.last_scrape_error
-      },
-      observations: observations.map do |observation|
-        {
-          price_cents: observation.price_cents,
-          currency: observation.currency,
-          observed_at: observation.observed_at
-        }
-      end
+      product: product_props(product),
+      observations: observations_props(product)
     }
   end
 
   def create
-    product = Products::Create.call(url: product_params[:url])
+    product = Products::Create.call(url: product_params[:url], target_text: product_params[:target_text])
 
     if product.persisted?
       redirect_to products_path, status: :see_other
@@ -48,14 +27,36 @@ class ProductsController < InertiaController
     end
   end
 
+  # Contract: sets, changes or clears the target price of one product. The
+  # typed target is parsed and validated by the model, so this action only
+  # assigns it and branches on the save: a valid target redirects to the
+  # product page, an invalid one re-renders that page with the inline errors
+  # and saves nothing. 404 when the id names no product.
+  def update
+    product = Product.find(params[:id])
+    product.target_text = product_params[:target_text]
+
+    if product.save
+      redirect_to product_path(product), status: :see_other
+    else
+      render inertia: "products/show",
+        props: {
+          product: product_props(product),
+          observations: observations_props(product),
+          errors: product.errors.to_hash
+        },
+        status: :unprocessable_content
+    end
+  end
+
   private
 
   def product_params
-    params.require(:product).permit(:url)
+    params.require(:product).permit(:url, :target_text)
   end
 
   def products_props
-    Product.ordered.includes(:price_observations).map do |product|
+    Product.ordered.includes(:price_observations, :alerts).map do |product|
       observation = product.current_observation
       {
         id: product.id,
@@ -65,7 +66,42 @@ class ProductsController < InertiaController
         price_cents: observation&.price_cents,
         currency: observation&.currency,
         change_cents: product.price_change_cents,
-        observations_count: product.price_observations.size
+        observations_count: product.price_observations.size,
+        target_price_cents: product.target_price_cents,
+        target_currency: product.target_currency,
+        has_unread_alert: product.has_unread_alert?
+      }
+    end
+  end
+
+  def product_props(product)
+    latest = product.current_observation
+    observations = product.price_observations.chronological
+    {
+      id: product.id,
+      title: product.title,
+      image_url: product.image_url,
+      source_url: product.source_url,
+      status: product.status,
+      price_cents: latest&.price_cents,
+      currency: latest&.currency,
+      change_cents: product.price_change_cents,
+      observations_count: observations.size,
+      last_checked_at: product.last_checked_at,
+      last_scrape_failed_at: product.last_scrape_failed_at,
+      last_scrape_error: product.last_scrape_error,
+      target_price_cents: product.target_price_cents,
+      target_currency: product.target_currency,
+      has_unread_alert: product.has_unread_alert?
+    }
+  end
+
+  def observations_props(product)
+    product.price_observations.chronological.map do |observation|
+      {
+        price_cents: observation.price_cents,
+        currency: observation.currency,
+        observed_at: observation.observed_at
       }
     end
   end

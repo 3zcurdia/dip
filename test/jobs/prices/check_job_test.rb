@@ -84,4 +84,25 @@ class Prices::CheckJobTest < ActiveSupport::TestCase
     assert_nil product.last_scrape_failed_at
     assert_nil product.last_scrape_error
   end
+
+  test "sweep raises alerts only for checkable hits" do
+    checkable = Product.create!(title: "Pantalla activa", source_url: "https://www.amazon.com.mx/dp/B0SWEEP10")
+    checkable.target_text = "3000.00"
+    checkable.save!
+    paused = Product.create!(title: "Pantalla pausada", source_url: "https://www.amazon.com.mx/dp/B0SWEEP11", status: "paused")
+    paused.target_text = "3000.00"
+    paused.save!
+
+    assert_difference -> { checkable.alerts.count }, 1 do
+      assert_no_difference -> { paused.alerts.count } do
+        Prices::CheckJob.perform_now
+      end
+    end
+
+    alert = checkable.alerts.sole
+    assert_equal 123_456, alert.price_cents
+    assert_equal 300_000, alert.target_cents
+    assert_nil alert.read_at
+    assert_equal 0, paused.alerts.count
+  end
 end

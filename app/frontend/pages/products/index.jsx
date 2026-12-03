@@ -1,4 +1,5 @@
 import { useForm } from '@inertiajs/react'
+import SiteHeader from '../../components/site_header.jsx'
 
 function formatMoney(cents, currency) {
   if (cents == null) return '—'
@@ -21,8 +22,8 @@ function errorMessages(errors, key) {
   return Array.isArray(value) ? value.join(' ') : value
 }
 
-export default function ProductsIndex({ products = [], errors = {} }) {
-  const { data, setData, post, processing, reset } = useForm({ url: '' })
+export default function ProductsIndex({ products = [], errors = {}, unread_alerts_count = 0 }) {
+  const { data, setData, post, processing, reset } = useForm({ url: '', target_text: '' })
 
   const submit = (e) => {
     e.preventDefault()
@@ -34,100 +35,136 @@ export default function ProductsIndex({ products = [], errors = {} }) {
   }
 
   const urlError = errorMessages(errors, 'source_url')
+  const targetError = errorMessages(errors, 'target_text')
   const baseError = errorMessages(errors, 'base')
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 p-8">
-      <h1 className="text-3xl font-bold text-ink">Tracked products</h1>
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader unread_alerts_count={unread_alerts_count} />
 
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <label htmlFor="product-url" className="text-sm font-medium text-ink">
-          amazon.com.mx product URL
-        </label>
-        <input
-          id="product-url"
-          name="product[url]"
-          type="text"
-          value={data.url}
-          onChange={(e) => setData('url', e.target.value)}
-          placeholder="https://www.amazon.com.mx/dp/..."
-          aria-invalid={urlError ? 'true' : undefined}
-          aria-describedby={urlError ? 'product-url-error' : undefined}
-          className="rounded-md border border-ink/20 bg-surface px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent"
-        />
-        {urlError && (
-          <p id="product-url-error" role="alert" className="text-sm text-danger">
-            {urlError}
-          </p>
-        )}
-        {baseError && (
-          <p role="alert" className="text-sm text-danger">
-            {baseError}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={processing}
-          className="self-start rounded-md bg-accent px-4 py-2 font-medium text-surface hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 disabled:opacity-50"
-        >
-          {processing ? 'Adding…' : 'Add product'}
-        </button>
-      </form>
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-8">
+        <h1 className="text-3xl font-bold text-ink">Tracked products</h1>
 
-      {products.length === 0 ? (
-        <p className="text-ink/70">
-          No products tracked yet. Paste an amazon.com.mx product URL above
-          to start watching its price.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-4">
-          {products.map((product) => (
-            <li
-              key={product.id}
-              className="flex flex-col gap-3 rounded-lg border border-ink/10 bg-surface p-4"
-            >
-              <div className="flex gap-4">
-                {product.image_url ? (
-                  <img
-                    src={product.image_url}
-                    alt={product.title}
-                    className="h-20 w-20 shrink-0 rounded object-cover"
-                  />
-                ) : (
-                  <div aria-hidden="true" className="h-20 w-20 shrink-0 rounded bg-ink/5" />
-                )}
-                <div className="flex min-w-0 flex-col gap-1">
-                  <p className="font-semibold text-ink">{product.title}</p>
-                  <p className="text-lg font-bold text-ink">
-                    {formatMoney(product.price_cents, product.currency)}
-                  </p>
-                  {product.observations_count < 2 ? (
-                    <span className="text-sm text-ink/70">$0.00 (0%)</span>
-                  ) : (
-                    <span
-                      className={
-                        product.change_cents < 0
-                          ? 'text-sm text-accent'
-                          : 'text-sm text-danger'
-                      }
-                    >
-                      {formatSignedChange(product.change_cents, product.currency)}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <a
-                href={product.source_url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-sm text-accent underline"
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <label htmlFor="product-url" className="text-sm font-medium text-ink">
+            amazon.com.mx product URL
+          </label>
+          <input
+            id="product-url"
+            name="product[url]"
+            type="text"
+            value={data.url}
+            onChange={(e) => setData('url', e.target.value)}
+            placeholder="https://www.amazon.com.mx/dp/..."
+            aria-invalid={urlError ? 'true' : undefined}
+            aria-describedby={urlError ? 'product-url-error' : undefined}
+            className="rounded-md border border-ink/20 bg-surface px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent"
+          />
+          {urlError && (
+            <p id="product-url-error" role="alert" className="text-sm text-danger">
+              {urlError}
+            </p>
+          )}
+
+          <label htmlFor="product-target" className="text-sm font-medium text-ink">
+            Target price (optional, MXN)
+          </label>
+          <input
+            id="product-target"
+            name="product[target_text]"
+            type="text"
+            value={data.target_text}
+            onChange={(e) => setData('target_text', e.target.value)}
+            placeholder="3000.00"
+            aria-invalid={targetError ? 'true' : undefined}
+            aria-describedby={targetError ? 'product-target-error' : undefined}
+            className="rounded-md border border-ink/20 bg-surface px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent"
+          />
+          {targetError && (
+            <p id="product-target-error" role="alert" className="text-sm text-danger">
+              {targetError}
+            </p>
+          )}
+
+          {baseError && (
+            <p role="alert" className="text-sm text-danger">
+              {baseError}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={processing}
+            className="self-start rounded-md bg-accent px-4 py-2 font-medium text-surface hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 disabled:opacity-50"
+          >
+            {processing ? 'Adding…' : 'Add product'}
+          </button>
+        </form>
+
+        {products.length === 0 ? (
+          <p className="text-ink/70">
+            No products tracked yet. Paste an amazon.com.mx product URL above
+            to start watching its price.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-4">
+            {products.map((product) => (
+              <li
+                key={product.id}
+                className="flex flex-col gap-3 rounded-lg border border-ink/10 bg-surface p-4"
               >
-                View on amazon.com.mx
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+                <div className="flex gap-4">
+                  {product.image_url ? (
+                    <img
+                      src={product.image_url}
+                      alt={product.title}
+                      className="h-20 w-20 shrink-0 rounded object-cover"
+                    />
+                  ) : (
+                    <div aria-hidden="true" className="h-20 w-20 shrink-0 rounded bg-ink/5" />
+                  )}
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <p className="font-semibold text-ink">{product.title}</p>
+                    <p className="text-lg font-bold text-ink">
+                      {formatMoney(product.price_cents, product.currency)}
+                    </p>
+                    {product.observations_count < 2 ? (
+                      <span className="text-sm text-ink/70">$0.00 (0%)</span>
+                    ) : (
+                      <span
+                        className={
+                          product.change_cents < 0
+                            ? 'text-sm text-accent'
+                            : 'text-sm text-danger'
+                        }
+                      >
+                        {formatSignedChange(product.change_cents, product.currency)}
+                      </span>
+                    )}
+                    {product.target_price_cents != null && (
+                      <span className="text-sm text-ink/70">
+                        Target: {formatMoney(product.target_price_cents, product.target_currency)}
+                      </span>
+                    )}
+                    {product.has_unread_alert && (
+                      <span className="self-start rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-surface">
+                        Target reached
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <a
+                  href={product.source_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm text-accent underline"
+                >
+                  View on amazon.com.mx
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    </div>
   )
 }

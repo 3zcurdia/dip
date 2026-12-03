@@ -81,4 +81,29 @@ class Products::CreateTest < ActiveSupport::TestCase
     refute product.persisted?
     assert_match(/amazon\.com\.mx product page/, product.errors[:source_url].join(" "))
   end
+
+  test "creates product with valid optional target" do
+    product = nil
+
+    assert_difference "Product.count", 1 do
+      product = Products::Create.call(url: "https://www.amazon.com.mx/Silla/dp/B0TGT010", target_text: "3000.00")
+    end
+
+    assert product.persisted?
+    assert_equal 300_000, product.target_price_cents
+    assert_equal "MXN", product.target_currency
+    assert product.target_set?
+    assert product.errors.empty?
+  end
+
+  test "saves nothing and errors on invalid target text" do
+    product = nil
+
+    assert_no_difference [ "Product.count", "PriceObservation.count" ] do
+      product = Products::Create.call(url: "https://www.amazon.com.mx/dp/B0TGT011", target_text: "0")
+    end
+
+    refute product.persisted?
+    assert_match(/positive price/, product.errors[:target_text].join(" "))
+  end
 end

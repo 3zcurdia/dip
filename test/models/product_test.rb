@@ -88,4 +88,70 @@ class ProductTest < ActiveSupport::TestCase
     assert_nil product.last_scrape_failed_at
     assert_nil product.last_scrape_error
   end
+
+  test "target_text setter parses valid price to cents" do
+    product = Product.new(title: "Pantalla de oferta", source_url: "https://www.amazon.com.mx/dp/B0TGT001")
+
+    product.target_text = "3000.00"
+
+    assert_equal 300_000, product.target_price_cents
+    assert_equal "MXN", product.target_currency
+    assert product.target_set?
+    assert product.valid?
+    assert_equal "3000.00", product.target_text
+  end
+
+  test "target_text blank clears the target" do
+    product = Product.create!(title: "Pantalla de oferta", source_url: "https://www.amazon.com.mx/dp/B0TGT002")
+    product.target_text = "3000.00"
+    product.save!
+
+    product.target_text = ""
+
+    assert_nil product.target_price_cents
+    assert_nil product.target_text
+    refute product.target_set?
+    assert product.valid?
+  end
+
+  test "target rejects zero and negative cents" do
+    product = Product.new(title: "Pantalla de oferta", source_url: "https://www.amazon.com.mx/dp/B0TGT003")
+
+    product.target_text = "0"
+    refute product.valid?
+    assert_match(/positive price/, product.errors[:target_text].join(" "))
+
+    product.target_text = "-50"
+    refute product.valid?
+    assert_match(/positive price/, product.errors[:target_text].join(" "))
+
+    product.target_text = "no es un precio"
+    refute product.valid?
+    assert_match(/positive price/, product.errors[:target_text].join(" "))
+  end
+
+  test "target_hit_by? hits at or below target only" do
+    product = Product.new(title: "Pantalla de oferta", source_url: "https://www.amazon.com.mx/dp/B0TGT004")
+    product.target_text = "3000.00"
+
+    assert product.target_hit_by?(300_000)
+    assert product.target_hit_by?(299_999)
+    refute product.target_hit_by?(300_001)
+    refute product.target_hit_by?(nil)
+
+    product.target_text = ""
+    refute product.target_hit_by?(100)
+  end
+
+  test "has_unread_alert? reflects unread alerts" do
+    product = Product.create!(title: "Pantalla de oferta", source_url: "https://www.amazon.com.mx/dp/B0TGT005")
+
+    refute product.has_unread_alert?
+
+    alert = product.alerts.create!(price_cents: 279_900, currency: "MXN", target_cents: 300_000)
+    assert product.has_unread_alert?
+
+    alert.update!(read_at: Time.current.utc)
+    refute product.has_unread_alert?
+  end
 end

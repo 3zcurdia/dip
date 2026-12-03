@@ -7,7 +7,8 @@ Rails.application.routes.draw do
 
   root "home#index"
 
-  resources :products, only: [ :index, :show, :create ]
+  resources :products, only: [ :index, :show, :create, :update ]
+  resources :alerts, only: [ :index ]
 
   # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)
   # get "manifest" => "rails/pwa#manifest", as: :pwa_manifest

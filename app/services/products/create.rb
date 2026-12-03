@@ -1,20 +1,22 @@
 class Products::Create
   SPEC_PATH = Rails.root.join("config/nojx/amazon_mx_product.json")
 
-  def self.call(url:)
-    new(url).call
+  def self.call(url:, target_text: nil)
+    new(url, target_text).call
   end
 
-  def initialize(url)
+  def initialize(url, target_text = nil)
     @url = url
+    @target_text = target_text
   end
 
-  # Contract: assigns url to Product for normalization and validation, scrapes
-  # the product page once, and creates the Product plus its first
-  # PriceObservation in one transaction. On failure returns an unpersisted
-  # Product carrying errors on :source_url (bad or duplicate URL) or :base
-  # (scrape failure) and saves nothing. Never raises for user input; raises
-  # only on programmer error (missing spec file).
+  # Contract: assigns url to Product for normalization and validation,
+  # optionally assigns the typed target price, scrapes the product page once,
+  # and creates the Product plus its first PriceObservation in one
+  # transaction. On failure returns an unpersisted Product carrying errors on
+  # :source_url (bad or duplicate URL), :target_text (a target that is not a
+  # positive price) or :base (scrape failure) and saves nothing. Never raises
+  # for user input; raises only on programmer error (missing spec file).
   def call
     product = Product.new
 
@@ -24,6 +26,7 @@ class Products::Create
     end
 
     product.source_url = url
+    product.target_text = target_text if target_text.present?
 
     # Title comes from the scrape; the placeholder keeps its presence
     # validation from masking the URL checks in this pass, and it is never
@@ -31,6 +34,7 @@ class Products::Create
     product.title = url
     product.valid?
     return product if product.errors.where(:source_url).any?
+    return product if product.errors.where(:target_text).any?
 
     data = Nojx::Client.call(url: product.source_url, spec_path: SPEC_PATH)
     price_cents = data && Prices::ParsePrice.call(text: data["price"])
@@ -54,5 +58,5 @@ class Products::Create
 
   private
 
-  attr_reader :url
+  attr_reader :url, :target_text
 end

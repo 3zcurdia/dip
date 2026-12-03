@@ -25,3 +25,25 @@ failing_watch:
   source_url: https://www.amazon.com.mx/dp/B0FAIL01
   image_url: https://m.media-amazon.com/images/I/fail01.jpg
   status: active
+
+target_watch:
+  title: Pantalla de oferta
+  source_url: https://www.amazon.com.mx/dp/B0TARGET01
+  image_url: https://m.media-amazon.com/images/I/target01.jpg
+  status: active
+  target_price_cents: 300000
+  target_currency: MXN
+
+no_target_watch:
+  title: Teclado simple
+  source_url: https://www.amazon.com.mx/dp/B0NOTARGET1
+  image_url: https://m.media-amazon.com/images/I/notarget01.jpg
+  status: active
+
+paused_target_watch:
+  title: Bocina pausada
+  source_url: https://www.amazon.com.mx/dp/B0PAUSED02
+  image_url: https://m.media-amazon.com/images/I/paused02.jpg
+  status: paused
+  target_price_cents: 200000
+  target_currency: MXN

@@ -33,3 +33,21 @@ failing_only:
   price_cents: 159900
   currency: MXN
   observed_at: 2026-11-25 10:00:00 UTC
+
+target_watch_first:
+  product: target_watch
+  price_cents: 329900
+  currency: MXN
+  observed_at: 2026-11-25 09:00:00 UTC
+
+no_target_first:
+  product: no_target_watch
+  price_cents: 129900
+  currency: MXN
+  observed_at: 2026-11-25 10:00:00 UTC
+
+paused_target_first:
+  product: paused_target_watch
+  price_cents: 159900
+  currency: MXN
+  observed_at: 2026-11-25 10:00:00 UTC
