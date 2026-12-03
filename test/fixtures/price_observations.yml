@@ -51,3 +51,15 @@ paused_target_first:
   price_cents: 159900
   currency: MXN
   observed_at: 2026-11-25 10:00:00 UTC
+
+pausable_first:
+  product: pausable_watch
+  price_cents: 89900
+  currency: MXN
+  observed_at: 2026-11-25 10:00:00 UTC
+
+removable_first:
+  product: removable_watch
+  price_cents: 499900
+  currency: MXN
+  observed_at: 2026-11-25 10:00:00 UTC

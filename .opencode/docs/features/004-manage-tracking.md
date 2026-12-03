@@ -1,6 +1,6 @@
 # Feature: 004 — Manage tracking
 
-**Status:** draft
+**Status:** done
 **Author:** plan agent, approved by {{user}}
 **Date:** 2026-11-25
 **Architecture version:** commit `e34a3d3` of `.opencode/docs/architecture.md`
@@ -336,15 +336,15 @@ Builds on 001 plus 002 plus 003 built truth: 001 migration, models, `Nojx::Clien
 
 The builder ticks these in the doc before reporting done.
 
-- [ ] Every file in §2 exists at the exact path written there
-- [ ] Every test in §4 exists with the exact name and passes
-- [ ] `bin/rubocop` reports no offenses
-- [ ] `yarn build` exits zero
-- [ ] Every acceptance criterion in §1.4 is referenced by a passing test or a green §5 verify command
-- [ ] No authorization logic added anywhere (`grep -rn "current_user\|Current\.\|before_action :authenticate\|Pundit\|CanCan" app/controllers/ app/models/` returns nothing)
-- [ ] No hex or rgb literals in JSX (`grep -rn "#[0-9a-fA-F]\{3,6\}\|rgb(" app/frontend/pages/ app/frontend/components/` returns nothing)
-- [ ] No deprecated framework API used
-- [ ] `architecture.md` updated if any name, table or rule changed
+- [x] Every file in §2 exists at the exact path written there
+- [x] Every test in §4 exists with the exact name and passes
+- [x] `bin/rubocop` reports no offenses
+- [x] `yarn build` exits zero
+- [x] Every acceptance criterion in §1.4 is referenced by a passing test or a green §5 verify command
+- [x] No authorization logic added anywhere (`grep -rn "current_user\|Current\.\|before_action :authenticate\|Pundit\|CanCan" app/controllers/ app/models/` returns nothing)
+- [x] No hex or rgb literals in JSX (`grep -rn "#[0-9a-fA-F]\{3,6\}\|rgb(" app/frontend/pages/ app/frontend/components/` returns nothing)
+- [x] No deprecated framework API used
+- [x] `architecture.md` updated if any name, table or rule changed
 
 ---
 
@@ -354,7 +354,11 @@ Filled by the builder. **What** was done differently from the plan: the section 
 
 | # | Plan section | Plan said | Built instead |
 | --- | --- | --- | --- |
-| D1 | | | |
+| D1 | §2.8 `inertia.jsx` (line 229) | "Registry entries products/index plus products/show plus alerts/index already exist from 001 through 003 … No new registry entry in 004. No other change." | No change built (as planned), but the premise is false: the registry in `app/frontend/entrypoints/inertia.jsx:8-12` holds only `home/index`, `products/index`, `products/show` — no `alerts/index`, so `/alerts` cannot resolve. 004 left it untouched; the gap stays with 003 (user decision 2026-12-02). As the stale-context remediation, `architecture.md` §1's `Target-price alerts (in-app)` row was corrected from `not started` to `building (003 in progress)`. |
+| D2 | §2.8 `products/show.jsx` (line 239) | show keeps the "target inline error" state, i.e. 003's target form exists on the page | No change built beyond the plan, but the premise is false: `app/frontend/pages/products/show.jsx` has no target form at all. 004 added only the management section and the paused badge; the target form stays with 003 (user decision 2026-12-02). |
+| D3 | §3 fixtures ("003 rows unread_hit and read_hit unchanged") | Appending `removable_unread` would leave 003's tests green untouched | 003's `test/integration/alerts_test.rb` hard-codes *global* alert counts, so three assertions were adapted: `alerts.size` 2 → 3, `Alert.unread.count` 1 → 2, and the newest-alert assertions re-pointed (removable_unread now sorts first; the target_watch alert asserted explicitly via `find`). Every assertion stays at least as strict (user decision 2026-12-02). |
+| D4 | §3 fixture data vs §5 step 2 (model tests) | The §3 rows (`pausable_watch`, `removable_watch`) would be the model tests' data | The four model tests create their own records inline (`B0PAUSE01`, `B0REMOVE9`) because the fixtures are appended one build step *after* the model tests are written and run; §3's rows are used by the sweep and HTTP tests instead. |
+| D5 | §2.8 `products/show.jsx` change list | Change = management section with pause/resume/remove only | Also rendered a Paused badge next to the show-page title, so AC4's "tracked list **or** the product page" holds on both surfaces. |
 
 ---
 
@@ -370,11 +374,39 @@ Filled by the builder, one entry per deviation in §7. **Why** the plan and real
 
 ```
 D1
-  Cause: {{one of the five}}
-  Evidence: {{file, line, and the failure or conflict that exposed it}}
-  Why the plan missed it: {{the specific assumption that was wrong}}
-  Fix applied: {{what was changed}}
-  Follow-up: {{none | update architecture.md §N | re-plan as NNN}}
+  Cause: stale-context
+  Evidence: 004 doc line 229 claims the `alerts/index` registry entry already exists; `app/frontend/entrypoints/inertia.jsx:8-12` registers only home/index, products/index, products/show. Commit eb323f4 (003, 2026-12-02) never touched that file, and 003's doc is `Status: building` with build-order step 7 unfinished.
+  Why the plan missed it: 004 was written 2026-11-25 against 003's plan rather than 003's build, and its §5 step 1 prerequisite gate listed only backend files — nothing verified the frontend state §2.8 assumed.
+  Fix applied: 004 executed verbatim with no edit to `inertia.jsx` (user decision 2026-12-02); the missing registry entry remains 003's step 7 to finish. As the stale-context remediation required here, architecture.md §1's "Target-price alerts (in-app)" row now reads `building (003 in progress)` instead of `not started`, so the table stops describing 003's committed backend as untouched.
+  Follow-up: update architecture.md §1 — done in this run (see Fix applied); 003 completes build-order step 7 (registry entry + show target form).
+
+D2
+  Cause: stale-context
+  Evidence: 004 doc line 239 assumes 003's target form and its inline error state on `products/show`; `app/frontend/pages/products/show.jsx` contains no target form or target error rendering, and eb323f4's stat omits both `show.jsx` and `inertia.jsx`.
+  Why the plan missed it: same assumption as D1 — 004 recorded 003's planned frontend as built truth while 003 was still `building`.
+  Fix applied: 004 added only the management section and paused badge to `products/show.jsx`; the target set/clear form remains out of 004's scope per §1.5 (user decision 2026-12-02).
+  Follow-up: update architecture.md §1 (same fix as D1, so the table stops describing 003 as untouched) and re-plan the remainder as 003 — 003 resumes and finishes build-order step 7.
+
+D3
+  Cause: plan-gap
+  Evidence: test/integration/alerts_test.rb:16 (`assert_equal 2, alerts.size`), :19 (newest alert asserted to be unread_hit at 279_900), :28 (`assert_equal 1, Alert.unread.count`) failed after the §3 fixture `removable_unread` was appended — "Expected: 2, Actual: 3" and "Expected: 1, Actual: 2" in `bin/rails test` (78 runs, 2 failures). The alerts list is global (app/controllers/alerts_controller.rb:11).
+  Why the plan missed it: §3 only promised to leave 003's fixture *rows* unchanged and never checked 003's assertions, which count every alert in the database rather than one product's alerts.
+  Fix applied: adapted the three assertions to the fixture-inclusive truth (3 alerts total, 2 unread) and re-pointed the newest-alert block — `alerts.first` now asserted as removable_unread, the target_watch alert asserted via `find` with its original values (user decision 2026-12-02).
+  Follow-up: none — the assertions are at least as strict as before; 003 records them in its own close-out.
+
+D4
+  Cause: plan-gap
+  Evidence: §5 step 2 runs `bin/rails test test/models/product_test.rb` before §5 step 3 appends the §3 fixtures, so `test/models/product_test.rb:158-197` had to create its records inline with URLs (B0PAUSE01, B0REMOVE9) kept distinct from the fixture URLs (B0PAUSABLE1, B0REMOVE01).
+  Why the plan missed it: §3 and §4 present the fixture rows as "the data" without noting the fixtures land one build step after the model tests are written and run.
+  Fix applied: model tests create their own records inline (the file's existing style); the §3 fixtures are consumed by the sweep tests and the HTTP tests, which run at steps 4+.
+  Follow-up: none — the split is structural to the build order; a future doc that wants fixture-backed model tests should append the fixtures first.
+
+D5
+  Cause: plan-gap
+  Evidence: §1.4 AC4 requires an explicit paused badge when "the tracked list or the product page is viewed", while §2.8's `products/show.jsx` entry enumerates only the pause/resume/remove controls; the badge was added next to the show-page title (app/frontend/pages/products/show.jsx, title block).
+  Why the plan missed it: §2.8 listed the controls to add on show but never named the AC4 badge the same page must render.
+  Fix applied: a Paused badge renders next to the show-page title whenever `product.status === 'paused'`, matching the list badge; both surfaces now satisfy AC4.
+  Follow-up: none — no name, table, or rule changed.
 ```
 
 Set `Status: done` only after §7 and §8 are filled and every §6 box is ticked.

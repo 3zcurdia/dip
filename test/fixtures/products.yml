@@ -47,3 +47,17 @@ paused_target_watch:
   status: paused
   target_price_cents: 200000
   target_currency: MXN
+
+pausable_watch:
+  title: Bocina pausable
+  source_url: https://www.amazon.com.mx/dp/B0PAUSABLE1
+  image_url: https://m.media-amazon.com/images/I/pausable01.jpg
+  status: active
+
+removable_watch:
+  title: Consola para remover
+  source_url: https://www.amazon.com.mx/dp/B0REMOVE01
+  image_url: https://m.media-amazon.com/images/I/remove01.jpg
+  status: active
+  target_price_cents: 500000
+  target_currency: MXN

@@ -13,3 +13,11 @@ read_hit:
   target_cents: 300000
   read_at: 2026-11-25 09:30:00 UTC
   created_at: 2026-11-25 09:05:00 UTC
+
+removable_unread:
+  product: removable_watch
+  price_cents: 479900
+  currency: MXN
+  target_cents: 500000
+  read_at:
+  created_at: 2026-11-25 10:05:00 UTC

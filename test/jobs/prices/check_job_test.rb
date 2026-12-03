@@ -105,4 +105,31 @@ class Prices::CheckJobTest < ActiveSupport::TestCase
     assert_nil alert.read_at
     assert_equal 0, paused.alerts.count
   end
+
+  test "sweep skips a product paused in 004" do
+    pausable = products(:pausable_watch)
+    assert pausable.pause!
+
+    assert_no_difference -> { pausable.price_observations.count } do
+      Prices::CheckJob.perform_now
+    end
+
+    pausable.reload
+    assert_equal "paused", pausable.status
+    assert_nil pausable.last_checked_at
+  end
+
+  test "sweep checks a resumed product again" do
+    pausable = products(:pausable_watch)
+    pausable.pause!
+    assert pausable.resume!
+
+    assert_difference -> { pausable.price_observations.count }, 1 do
+      Prices::CheckJob.perform_now
+    end
+
+    pausable.reload
+    assert_equal "active", pausable.status
+    assert pausable.last_checked_at.present?
+  end
 end

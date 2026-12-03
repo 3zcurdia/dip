@@ -7,7 +7,12 @@ Rails.application.routes.draw do
 
   root "home#index"
 
-  resources :products, only: [ :index, :show, :create, :update ]
+  resources :products, only: [ :index, :show, :create, :update, :destroy ] do
+    member do
+      patch :pause
+      patch :resume
+    end
+  end
   resources :alerts, only: [ :index ]
 
   # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)

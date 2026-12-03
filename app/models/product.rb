@@ -79,6 +79,23 @@ class Product < ApplicationRecord
     true
   end
 
+  # Contract: moves the product out of the sweep by setting status to
+  # paused. Pausing an already paused product succeeds unchanged
+  # (idempotent). Returns true when the record saves. Raises
+  # ActiveRecord::RecordInvalid on validation failure (programmer error;
+  # the transition always validates by construction).
+  def pause!
+    update!(status: "paused")
+  end
+
+  # Contract: puts the product back into the sweep by setting status to
+  # active. Resuming an already active product succeeds unchanged
+  # (idempotent). Returns true when the record saves. Raises
+  # ActiveRecord::RecordInvalid on validation failure (programmer error).
+  def resume!
+    update!(status: "active")
+  end
+
   # Contract: the target price as the user types it, formatted as decimal
   # pesos with two digits ("3000.00" for 300000 cents); nil when no target
   # is set. Raises nothing.

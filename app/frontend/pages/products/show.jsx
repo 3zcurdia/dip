@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react'
+import { Link, useForm } from '@inertiajs/react'
 
 function formatMoney(cents, currency) {
   if (cents == null) return '—'
@@ -21,7 +21,16 @@ function formatTimestamp(iso) {
 }
 
 export default function ProductsShow({ product, observations = [] }) {
+  const pauseForm = useForm()
+  const removeForm = useForm()
   const neutralChange = product.observations_count < 2
+
+  const confirmRemove = () => {
+    const confirmed = window.confirm(
+      `Remove "${product.title}" and its entire price history? This cannot be undone.`,
+    )
+    if (confirmed) removeForm.delete(`/products/${product.id}`)
+  }
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 p-8">
@@ -32,7 +41,14 @@ export default function ProductsShow({ product, observations = [] }) {
         ← Back to tracked products
       </Link>
 
-      <h1 className="text-3xl font-bold text-ink">{product.title}</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-3xl font-bold text-ink">{product.title}</h1>
+        {product.status === 'paused' && (
+          <span className="rounded-full border border-ink/20 bg-surface px-2 py-0.5 text-xs font-bold text-ink">
+            Paused
+          </span>
+        )}
+      </div>
 
       <div className="flex gap-4">
         {product.image_url ? (
@@ -110,6 +126,44 @@ export default function ProductsShow({ product, observations = [] }) {
             ))}
           </ol>
         )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold text-ink">Tracking</h2>
+        <p className="text-sm text-ink/70">
+          {product.status === 'paused'
+            ? 'Paused — Dip skips this product on every scheduled check.'
+            : 'Active — Dip checks this product on every scheduled run.'}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          {product.status === 'active' ? (
+            <button
+              type="button"
+              onClick={() => pauseForm.patch(`/products/${product.id}/pause`)}
+              disabled={pauseForm.processing}
+              className="rounded-md border border-ink/20 bg-surface px-4 py-2 text-sm font-medium text-ink hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 disabled:opacity-50"
+            >
+              {pauseForm.processing ? 'Pausing…' : 'Pause tracking'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => pauseForm.patch(`/products/${product.id}/resume`)}
+              disabled={pauseForm.processing}
+              className="rounded-md border border-ink/20 bg-surface px-4 py-2 text-sm font-medium text-ink hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 disabled:opacity-50"
+            >
+              {pauseForm.processing ? 'Resuming…' : 'Resume tracking'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={confirmRemove}
+            disabled={removeForm.processing}
+            className="rounded-md border border-danger/30 bg-surface px-4 py-2 text-sm font-medium text-danger hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-danger focus:ring-offset-2 disabled:opacity-50"
+          >
+            {removeForm.processing ? 'Removing…' : 'Remove product'}
+          </button>
+        </div>
       </section>
     </main>
   )

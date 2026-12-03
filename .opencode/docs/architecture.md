@@ -30,8 +30,8 @@ Current state (what is built):
 | Frontend scaffold: Inertia + React (esbuild) + Tailwind (CLI) | built |
 | Product tracking (add an amazon.com.mx URL, list with current price) | built |
 | Price history and scheduled checks | built |
-| Target-price alerts (in-app) | not started |
-| Tracking management (edit, pause, remove) | not started |
+| Target-price alerts (in-app) | building (003 in progress) |
+| Tracking management (edit, pause, remove) | built |
 
 Keep this table honest. A row flips to `built` in the same change that builds
 it, never before. This product does not charge money, so the table carries no
@@ -58,7 +58,7 @@ rows in the same change.
 | 2 | ~~`nojx` in production~~ — resolved by 000 (2026-11-24): `docker build -t dip .` passes; the runtime image ships node v26 and `/opt/puppeteer-cache` (chrome + chrome-headless-shell) owned by `rails:rails` | `000-project-setup.md` §2.10 and §5 step 9 (done) |
 | 3 | ~~Price-check cadence~~ — resolved by 002 (2026-11-26): hourly at minute 7 with a 5-second sleep between scrapes (pacing), one single sweep over `Product.checkable` rather than per-product fan-out | `002-price-checks.md` §2.1 (E2, E3) |
 | 4 | Alert semantics: one alert per target hit or per drop, and how an alert re-arms | `003-target-alerts.md`, at plan time |
-| 5 | Remove semantics: delete the product and its history, or archive | `004-manage-tracking.md`, at plan time |
+| 5 | ~~Remove semantics~~ — resolved by 004 (2026-12-02): hard delete — the product row plus its price observations plus its alerts go away via `dependent: :destroy`, and the freed `source_url` becomes reusable; no archive | `004-manage-tracking.md` §1.6 Q1-Q2 and §2.2 (done) |
 | 6 | `turbo-rails` and `stimulus-rails` stay in the Gemfile unused (interview decision 2026-11-24) — keep or remove in a later cleanup | not a feature; decide with the user |
 
 ## 2. Stack
@@ -156,10 +156,12 @@ where a thing lives.
 - `Dip::Application` — Rails application config, `config/application.rb`.
 - `Product` — one tracked product = one amazon.com.mx product URL; owns its
   title, image URL and source URL (normalized by Rails `normalizes`), its
-  ordered price observations, its tracking status (`active`/`paused`), and
-  its last-check state (`last_checked_at`, `last_scrape_failed_at`,
-  `last_scrape_error`, added by 002). Target price arrives with 003.
-  `app/models/product.rb` (built by 001, extended by 002).
+  ordered price observations, its tracking status (`active`/`paused`, with
+  the idempotent `pause!`/`resume!` transitions and the `checkable` scope the
+  sweep iterates), its target price (added by 003), and its last-check state
+  (`last_checked_at`, `last_scrape_failed_at`, `last_scrape_error`, added by
+  002). Hard delete cascades to observations and alerts.
+  `app/models/product.rb` (built by 001, extended by 002, 003, and 004).
 - `PriceObservation` — one timestamped price reading of a product (integer
   minor units + currency). A product's price history is its ordered
   observations. `app/models/price_observation.rb` (built by 001).

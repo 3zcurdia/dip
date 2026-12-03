@@ -13,19 +13,26 @@ class AlertsTest < ActionDispatch::IntegrationTest
 
     alerts = inertia.props[:alerts]
     assert_kind_of Array, alerts
-    assert_equal 2, alerts.size
+    assert_equal 3, alerts.size
 
     newest = alerts.first
-    assert_equal 279_900, newest[:price_cents]
+    assert_equal 479_900, newest[:price_cents]
     assert_equal "MXN", newest[:currency]
-    assert_equal 300_000, newest[:target_cents]
-    assert_equal @target.id, newest[:product][:id]
-    assert_equal "Pantalla de oferta", newest[:product][:title]
+    assert_equal 500_000, newest[:target_cents]
+    assert_equal products(:removable_watch).id, newest[:product][:id]
+    assert_equal "Consola para remover", newest[:product][:title]
     assert newest[:created_at].present?
+
+    newest_target = alerts.find { |alert| alert[:product][:id] == @target.id }
+    assert_equal 279_900, newest_target[:price_cents]
+    assert_equal "MXN", newest_target[:currency]
+    assert_equal 300_000, newest_target[:target_cents]
+    assert_equal "Pantalla de oferta", newest_target[:product][:title]
+    assert newest_target[:created_at].present?
   end
 
   test "GET /alerts marks viewed alerts read and clears the badge" do
-    assert_equal 1, Alert.unread.count
+    assert_equal 2, Alert.unread.count
 
     get alerts_url
 

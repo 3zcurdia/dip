@@ -124,6 +124,11 @@ export default function ProductsIndex({ products = [], errors = {}, unread_alert
                   )}
                   <div className="flex min-w-0 flex-col gap-1">
                     <p className="font-semibold text-ink">{product.title}</p>
+                    {product.status === 'paused' && (
+                      <span className="self-start rounded-full border border-ink/20 bg-surface px-2 py-0.5 text-xs font-bold text-ink">
+                        Paused
+                      </span>
+                    )}
                     <p className="text-lg font-bold text-ink">
                       {formatMoney(product.price_cents, product.currency)}
                     </p>

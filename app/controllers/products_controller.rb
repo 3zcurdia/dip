@@ -49,6 +49,36 @@ class ProductsController < InertiaController
     end
   end
 
+  # Contract: pauses tracking for one product and returns it to the product
+  # page. Pausing an already paused product succeeds unchanged (idempotent).
+  # 404 when the id names no product.
+  def pause
+    product = Product.find(params[:id])
+    product.pause!
+
+    redirect_to product_path(product), status: :see_other
+  end
+
+  # Contract: resumes tracking for one product and returns it to the product
+  # page. Resuming an already active product succeeds unchanged (idempotent).
+  # 404 when the id names no product.
+  def resume
+    product = Product.find(params[:id])
+    product.resume!
+
+    redirect_to product_path(product), status: :see_other
+  end
+
+  # Contract: hard-deletes one product together with its price observations
+  # and alerts (dependent: :destroy) and returns to the tracked list, freeing
+  # its normalized source_url for reuse. 404 when the id names no product.
+  def destroy
+    product = Product.find(params[:id])
+    product.destroy
+
+    redirect_to products_path, status: :see_other
+  end
+
   private
 
   def product_params
@@ -63,6 +93,7 @@ class ProductsController < InertiaController
         title: product.title,
         image_url: product.image_url,
         source_url: product.source_url,
+        status: product.status,
         price_cents: observation&.price_cents,
         currency: observation&.currency,
         change_cents: product.price_change_cents,

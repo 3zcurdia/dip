@@ -154,4 +154,45 @@ class ProductTest < ActiveSupport::TestCase
     alert.update!(read_at: Time.current.utc)
     refute product.has_unread_alert?
   end
+
+  test "pause! moves active to paused" do
+    product = Product.create!(title: "Bocina pausable", source_url: "https://www.amazon.com.mx/dp/B0PAUSE01")
+
+    assert product.pause!
+
+    assert_equal "paused", product.reload.status
+  end
+
+  test "resume! moves paused to active" do
+    product = Product.create!(title: "Bocina pausable", source_url: "https://www.amazon.com.mx/dp/B0PAUSE01", status: "paused")
+
+    assert product.resume!
+
+    assert_equal "active", product.reload.status
+  end
+
+  test "pause! is idempotent on already paused" do
+    product = Product.create!(title: "Bocina pausable", source_url: "https://www.amazon.com.mx/dp/B0PAUSE01", status: "paused")
+
+    assert product.pause!
+
+    assert_equal "paused", product.reload.status
+  end
+
+  test "destroy removes observations and alerts" do
+    product = Product.create!(title: "Consola para remover", source_url: "https://www.amazon.com.mx/dp/B0REMOVE9")
+    observation = product.price_observations.create!(price_cents: 499_900, currency: "MXN", observed_at: Time.utc(2026, 11, 25, 10))
+    alert = product.alerts.create!(price_cents: 479_900, currency: "MXN", target_cents: 500_000)
+
+    assert_difference "Product.count", -1 do
+      assert_difference "PriceObservation.count", -1 do
+        assert_difference "Alert.count", -1 do
+          product.destroy
+        end
+      end
+    end
+
+    refute PriceObservation.exists?(observation.id)
+    refute Alert.exists?(alert.id)
+  end
 end
