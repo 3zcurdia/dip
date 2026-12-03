@@ -64,7 +64,7 @@ class ProductTest < ActiveSupport::TestCase
 
   test "record_failure sets failure marker without observation" do
     product = Product.create!(title: "La silla gamer", source_url: "https://www.amazon.com.mx/dp/B0STAT03")
-    at = Time.current.utc
+    at = current_time_usec
 
     assert_no_difference "PriceObservation.count" do
       assert product.record_failure!(message: "page unreachable", at: at)
@@ -78,8 +78,8 @@ class ProductTest < ActiveSupport::TestCase
 
   test "record_success clears failure marker" do
     product = Product.create!(title: "La silla gamer", source_url: "https://www.amazon.com.mx/dp/B0STAT04")
-    product.record_failure!(message: "captcha page", at: Time.current.utc)
-    at = Time.current.utc
+    product.record_failure!(message: "captcha page", at: current_time_usec)
+    at = current_time_usec
 
     assert product.record_success!(at: at)
 
@@ -194,5 +194,14 @@ class ProductTest < ActiveSupport::TestCase
 
     refute PriceObservation.exists?(observation.id)
     refute Alert.exists?(alert.id)
+  end
+
+  private
+
+  # SQLite stores datetime columns with microsecond precision, so trim the
+  # sub-microsecond part before a timestamp is compared after a DB round-trip.
+  def current_time_usec
+    now = Time.current.utc
+    now.change(usec: now.usec)
   end
 end
