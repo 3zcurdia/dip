@@ -23,7 +23,12 @@ function errorMessages(errors, key) {
 }
 
 export default function ProductsIndex({ products = [], errors = {}, unread_alerts_count = 0 }) {
-  const { data, setData, post, processing, reset } = useForm({ url: '', target_text: '' })
+  // The controller reads params.require(:product), so the form data must be
+  // nested under "product": Inertia sends this object as
+  // product[url]=...&product[target_text]=...
+  const { data, setData, post, processing, reset } = useForm({
+    product: { url: '', target_text: '' },
+  })
 
   const submit = (e) => {
     e.preventDefault()
@@ -53,8 +58,8 @@ export default function ProductsIndex({ products = [], errors = {}, unread_alert
             id="product-url"
             name="product[url]"
             type="text"
-            value={data.url}
-            onChange={(e) => setData('url', e.target.value)}
+            value={data.product.url}
+            onChange={(e) => setData('product.url', e.target.value)}
             placeholder="https://www.amazon.com.mx/dp/..."
             aria-invalid={urlError ? 'true' : undefined}
             aria-describedby={urlError ? 'product-url-error' : undefined}
@@ -73,8 +78,8 @@ export default function ProductsIndex({ products = [], errors = {}, unread_alert
             id="product-target"
             name="product[target_text]"
             type="text"
-            value={data.target_text}
-            onChange={(e) => setData('target_text', e.target.value)}
+            value={data.product.target_text}
+            onChange={(e) => setData('product.target_text', e.target.value)}
             placeholder="3000.00"
             aria-invalid={targetError ? 'true' : undefined}
             aria-describedby={targetError ? 'product-target-error' : undefined}
