@@ -91,6 +91,14 @@ jobs:
           # REDIS_URL: redis://localhost:6379/0
         run: bin/rails db:test:prepare test
 
+      - name: Install Chrome for the browser smoke test
+        run: npx puppeteer browsers install chrome
+
+      - name: Browser smoke test
+        env:
+          RAILS_ENV: test
+        run: bin/browser_smoke
+
   docker:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: [scan_ruby, lint, test]

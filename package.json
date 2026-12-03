@@ -2,7 +2,7 @@
   "name": "app",
   "private": true,
   "scripts": {
-    "build": "esbuild app/frontend/entrypoints/inertia.jsx --bundle --sourcemap --format=esm --outfile=app/assets/builds/application.js --public-path=/assets",
+    "build": "esbuild app/frontend/entrypoints/inertia.jsx --bundle --sourcemap --format=esm --jsx=automatic --outfile=app/assets/builds/application.js --public-path=/assets",
     "build:css": "npx @tailwindcss/cli -i ./app/frontend/entrypoints/application.css -o ./app/assets/builds/application.css --minify"
   },
   "dependencies": {

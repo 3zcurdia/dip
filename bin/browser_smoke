@@ -1,0 +1,120 @@
+#!/usr/bin/env ruby
+# Boots the app and drives a real browser over every Inertia route.
+#
+# The Rails test suite only sees the server half of Inertia: the response is
+# still a 200 with a correct page payload when the JavaScript bundle cannot
+# render, so a broken bundle leaves the user on a blank page and every
+# server-side assertion passes. This catches that class of failure (missing
+# React runtime, page component missing from the registry, broken import)
+# before it reaches production.
+#
+# Usage: bin/browser_smoke
+require "net/http"
+require "socket"
+require "timeout"
+
+APP_ROOT = File.expand_path("..", __dir__)
+Dir.chdir(APP_ROOT)
+
+PORT = Integer(ENV.fetch("SMOKE_PORT", 4599))
+BASE_URL = "http://127.0.0.1:#{PORT}"
+SERVER_LOG = File.join(APP_ROOT, "log", "browser_smoke.log")
+
+# Loads the fixtures and reports a product id so the show page has something
+# to render. The marker keeps the id out of Rails' own chatter.
+FIXTURE_SCRIPT = <<~RUBY
+  ActiveRecord::FixtureSet.create_fixtures("test/fixtures", %w[products price_observations alerts])
+  product = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0EXAMPLE1")
+  print "SMOKE_PRODUCT_ID=\#{product.id}"
+RUBY
+
+def run!(*command)
+  system(*command) || abort("smoke: `#{command.join(" ")}` failed")
+end
+
+def capture!(*command)
+  output = IO.popen(command, err: File::NULL, &:read)
+  abort("smoke: `#{command.join(" ")}` failed") unless $?.success?
+  output
+end
+
+def up?(url)
+  Net::HTTP.get_response(URI(url)).code == "200"
+rescue SystemCallError, Net::HTTPError, Net::OpenTimeout, Net::ReadTimeout
+  false
+end
+
+def wait_for(url, timeout: 90)
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+
+  loop do
+    return true if up?(url)
+
+    if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+      abort("smoke: #{url} did not respond within #{timeout}s. See #{SERVER_LOG}.")
+    end
+
+    sleep 0.5
+  end
+end
+
+def port_taken?(port)
+  socket = TCPSocket.new("127.0.0.1", port)
+  socket.close
+  true
+rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH, SocketError
+  false
+end
+
+def stop(server)
+  group = begin
+    Process.getpgid(server)
+  rescue Errno::ESRCH
+    return
+  end
+
+  begin
+    Process.kill("TERM", -group)
+  rescue Errno::ESRCH, Errno::EPERM
+    # Already gone.
+  end
+
+  begin
+    Timeout.timeout(15) { Process.wait(server) }
+  rescue Timeout::Error
+    begin
+      Process.kill("KILL", -group)
+    rescue Errno::ESRCH, Errno::EPERM
+      # Already gone.
+    end
+  end
+end
+
+puts "== Preparing the test database =="
+run!("bin/rails", "db:test:prepare")
+
+product_id = capture!("bin/rails", "runner", "-e", "test", FIXTURE_SCRIPT)[/SMOKE_PRODUCT_ID=(\d+)/, 1]
+abort("smoke: could not load the fixtures") if product_id.nil?
+
+if port_taken?(PORT)
+  abort("smoke: port #{PORT} is already in use. Set SMOKE_PORT to a free port.")
+end
+
+puts "== Booting the app on port #{PORT} =="
+server = spawn(
+  "bin/rails", "server", "-e", "test", "-p", PORT.to_s, "-b", "127.0.0.1",
+  "-P", "tmp/pids/browser_smoke.pid",
+  out: SERVER_LOG, err: SERVER_LOG, pgroup: true
+)
+
+begin
+  wait_for("#{BASE_URL}/up")
+
+  puts "== Driving the browser =="
+  run!(
+    "node", "script/browser_smoke.mjs", BASE_URL,
+    "/", "/products", "/alerts", "/products/#{product_id}"
+  )
+ensure
+  stop(server)
+end
