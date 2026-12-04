@@ -1,0 +1,84 @@
+<% content_for :title, @product.title %>
+
+<%= link_to "← Back to tracked products", products_path, class: "link self-start text-sm" %>
+
+<div class="flex flex-wrap items-center gap-3">
+  <h1 class="text-3xl font-bold text-ink"><%= @product.title %></h1>
+  <% if @product.status == "paused" %>
+    <span class="badge badge-muted">Paused</span>
+  <% end %>
+  <% if @product.has_unread_alert? %>
+    <span class="badge badge-accent">Target reached</span>
+  <% end %>
+</div>
+
+<div class="flex gap-4">
+  <%= render "products/thumbnail", product: @product, size: "h-24 w-24" %>
+  <div class="flex flex-col gap-1">
+    <%= render "products/price", product: @product, price_class: "text-2xl font-bold text-ink" %>
+  </div>
+</div>
+
+<% if @product.last_scrape_error.present? %>
+  <div role="alert" class="rounded-lg border border-danger/30 bg-surface p-4 text-danger">
+    <p class="font-semibold">Last check failed</p>
+    <p class="text-sm"><%= @product.last_scrape_error %></p>
+    <p class="text-sm muted">Last checked: <%= format_timestamp(@product.last_checked_at) %> — keeping the last known price.</p>
+  </div>
+<% end %>
+
+<%= link_to "View on amazon.com.mx", @product.store_url, target: "_blank", rel: "noreferrer", class: "link text-sm" %>
+
+<section class="flex flex-col gap-3">
+  <h2 class="text-xl font-semibold text-ink">Target price</h2>
+  <p class="text-sm muted">
+    <% if @product.target_set? %>
+      Dip alerts you when the price reaches <%= format_money(@product.target_price_cents, @product.target_currency) %>.
+    <% else %>
+      No target set.
+    <% end %>
+  </p>
+  <%= link_to (@product.target_set? ? "Change target" : "Set a target"), edit_product_path(@product), class: "btn btn-secondary" %>
+</section>
+
+<section class="flex flex-col gap-3">
+  <h2 class="text-xl font-semibold text-ink">Price history</h2>
+  <% if @observations.empty? %>
+    <p class="muted">
+      <% if @product.pending? %>
+        No price readings yet — Dip is reading this product’s page for the first time.
+      <% else %>
+        No price readings yet — the first scheduled check will add one.
+      <% end %>
+    </p>
+  <% else %>
+    <ol id="price-history" class="flex flex-col gap-2">
+      <% @observations.each do |observation| %>
+        <li class="flex items-center justify-between rounded-lg border border-ink/10 bg-surface px-4 py-2">
+          <span class="font-medium text-ink"><%= format_money(observation.price_cents, observation.currency) %></span>
+          <span class="text-sm muted"><%= format_timestamp(observation.observed_at) %></span>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+</section>
+
+<section class="flex flex-col gap-3">
+  <h2 class="text-xl font-semibold text-ink">Tracking</h2>
+  <p class="text-sm muted">
+    <% if @product.status == "paused" %>
+      Paused — Dip skips this product on every scheduled check.
+    <% else %>
+      Active — Dip checks this product on every scheduled run.
+    <% end %>
+  </p>
+  <div class="flex flex-wrap gap-3">
+    <% if @product.status == "active" %>
+      <%= button_to "Pause tracking", pause_product_path(@product), method: :patch, class: "btn btn-secondary" %>
+    <% else %>
+      <%= button_to "Resume tracking", resume_product_path(@product), method: :patch, class: "btn btn-secondary" %>
+    <% end %>
+    <%= button_to "Remove product", product_path(@product), method: :delete, class: "btn btn-danger",
+          form: { data: { turbo_confirm: "Remove \"#{@product.title}\" and its entire price history? This cannot be undone." } } %>
+  </div>
+</section>

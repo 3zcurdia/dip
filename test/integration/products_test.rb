@@ -3,32 +3,54 @@ require "test_helper"
 class ProductsTest < ActionDispatch::IntegrationTest
   include ActiveJob::TestHelper
 
-  test "GET /products renders products/index with products prop" do
-    get products_url
+  test "GET / renders the tracked products list" do
+    get root_url
 
     assert_response :success
-    assert_equal "products/index", inertia.component
-    assert_kind_of Array, inertia.props[:products]
-    assert_equal Product.count, inertia.props[:products].size
+    assert_select "h1", "Tracked products"
   end
 
-  test "GET /products shows zero change for single observation products" do
+  test "GET /products lists every product with a link to its page" do
     get products_url
 
     assert_response :success
-    inertia.props[:products].each do |product|
-      if product[:title] == "Cafetera espresso"
-        assert_equal 2, product[:observations_count]
-        assert_equal(-20_000, product[:change_cents])
-      else
-        assert_equal 0, product[:change_cents]
-        assert_equal 1, product[:observations_count]
-      end
+    assert_select "#products > li", Product.count
+    Product.find_each do |product|
+      assert_select "##{dom_id(product)} a[href=?]", product_path(product)
     end
+  end
 
-    added = inertia.props[:products].find { |product| product[:title] == "La silla gamer" }
-    assert_equal 249_900, added[:price_cents]
-    assert_equal "MXN", added[:currency]
+  test "GET /products links to the add and import pages" do
+    get products_url
+
+    assert_select "main a[href=?]", new_product_path, text: "Add product"
+    assert_select "main a[href=?]", new_imports_path, text: "Import wish list"
+    assert_select "form#new_product", 0
+  end
+
+  test "GET /products/new renders the add form nested under product" do
+    get new_product_url
+
+    assert_response :success
+    assert_select "h1", "Add a product"
+    assert_select "form#new_product[action=?][method=post]", products_path do
+      assert_select "input[name=?]", "product[url]"
+      assert_select "input[name=?]", "product[target_text]"
+    end
+  end
+
+  test "GET /products shows the price and change since the first reading" do
+    get products_url
+
+    assert_response :success
+    assert_select "##{dom_id(products(:checkable_watch))}" do
+      assert_select "p", "$3,299.00"
+      assert_select "span.text-accent", "-$200.00"
+    end
+    assert_select "##{dom_id(products(:added_product))}" do
+      assert_select "p", "$2,499.00"
+      assert_select "span", "$0.00"
+    end
   end
 
   test "POST /products with valid URL saves the product and enqueues its first read" do
@@ -51,8 +73,10 @@ class ProductsTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :unprocessable_content
-    assert_equal "products/index", inertia.component
-    assert_match(/amazon\.com\.mx product page/, inertia.props[:errors][:source_url].join(" "))
+    assert_select "h1", "Add a product"
+    assert_select "#product-url[aria-invalid=true]"
+    assert_select "#product-url[value=?]", "https://example.com/dp/B0POST02"
+    assert_select "#product-url-error", /amazon\.com\.mx product page/
   end
 
   test "POST /products with duplicate URL renders errors unprocessable_content" do
@@ -61,7 +85,13 @@ class ProductsTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :unprocessable_content
-    assert_match(/already/, inertia.props[:errors][:source_url].join(" "))
+    assert_select "#product-url-error", /already/
+  end
+
+  test "POST /products without the product key answers 400" do
+    post products_url, params: { url: "https://www.amazon.com.mx/dp/B0FLAT01" }
+
+    assert_response :bad_request
   end
 
   # The URL validates, so the product is saved and the read is deferred to
@@ -80,13 +110,14 @@ class ProductsTest < ActionDispatch::IntegrationTest
 
   test "GET /products marks a just-added product pending until its first read" do
     post products_url, params: { product: { url: "https://www.amazon.com.mx/dp/B0PEND01" } }
+    product = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0PEND01")
 
     get products_url
 
-    row = inertia.props[:products].find { |item| item[:source_url] == "https://www.amazon.com.mx/dp/B0PEND01" }
-    assert row[:pending]
-    assert_nil row[:price_cents]
-    assert_equal "B0PEND01", row[:title]
+    assert_select "##{dom_id(product)}" do
+      assert_select "a", "B0PEND01"
+      assert_select "p", "Reading first price…"
+    end
   end
 
   test "POST /products with valid target saves and shows target" do
@@ -97,12 +128,13 @@ class ProductsTest < ActionDispatch::IntegrationTest
     assert_equal 300_000, product.target_price_cents
     assert_equal "MXN", product.target_currency
 
-    get products_url
+    follow_redirect!
 
-    row = inertia.props[:products].find { |item| item[:id] == product.id }
-    assert_equal 300_000, row[:target_price_cents]
-    assert_equal "MXN", row[:target_currency]
-    assert_equal false, row[:has_unread_alert]
+    assert_select "[role=status]", /Product added/
+    assert_select "##{dom_id(product)}" do
+      assert_select "span", "Target: $3,000.00"
+      assert_select ".badge", text: "Target reached", count: 0
+    end
   end
 
   test "POST /products with invalid target renders errors unprocessable_content" do
@@ -111,8 +143,7 @@ class ProductsTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :unprocessable_content
-    assert_equal "products/index", inertia.component
-    assert_match(/positive price/, inertia.props[:errors][:target_text].join(" "))
+    assert_select "#product-target-error", /positive price/
   end
 
   test "PATCH /products/:id changes the target and retargets future checks" do
@@ -140,25 +171,14 @@ class ProductsTest < ActionDispatch::IntegrationTest
     refute product.target_hit_by?(100)
   end
 
-  test "POST /products/import enqueues the wish list job with the normalized URL and redirects" do
-    assert_enqueued_with(
-      job: Wishlists::ImportJob,
-      args: [ "https://www.amazon.com.mx/hz/wishlist/ls/IMPORTTEST1" ]
-    ) do
-      post import_products_url, params: { import: { source_url: "https://www.amazon.com.mx/hz/wishlist/ls/IMPORTTEST1?share=1" } }
-    end
+  test "PATCH /products/:id with an invalid target re-renders the edit form" do
+    product = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0TARGET01")
 
-    assert_response :see_other
-    assert_redirected_to products_url
-  end
-
-  test "POST /products/import with a URL that is not a list renders an error and enqueues nothing" do
-    assert_no_enqueued_jobs do
-      post import_products_url, params: { import: { source_url: "https://www.amazon.com.mx/dp/B0EXAMPLE1" } }
-    end
+    patch product_url(product), params: { product: { target_text: "nope" } }
 
     assert_response :unprocessable_content
-    assert_equal "products/index", inertia.component
-    assert_match(/amazon\.com\.mx wish list/, inertia.props[:errors][:import][:source_url].join(" "))
+    assert_select "#product-target[value=nope]"
+    assert_select "#product-target-error", /positive price/
+    assert_equal 300_000, product.reload.target_price_cents
   end
 end

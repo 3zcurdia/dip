@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/forms";
+
+@source "../../views";
+@source "../../helpers";
+
+@theme static {
+  --color-ink: #1c1917;
+  --color-surface: #fafaf9;
+  --color-accent: #0f766e;
+  --color-danger: #b91c1c;
+}
+
+@layer components {
+  .link {
+    @apply text-accent underline focus:outline-none focus:ring-2 focus:ring-accent;
+  }
+
+  .nav-link {
+    @apply flex items-center gap-2 text-sm font-semibold text-ink underline focus:outline-none focus:ring-2 focus:ring-accent;
+  }
+
+  .card {
+    @apply flex flex-col gap-3 rounded-lg border border-ink/10 bg-surface p-4;
+  }
+
+  .label {
+    @apply text-sm font-medium text-ink;
+  }
+
+  .input {
+    @apply rounded-md border border-ink/20 bg-surface px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent;
+  }
+
+  .input[aria-invalid="true"] {
+    @apply border-danger;
+  }
+
+  .field-error {
+    @apply text-sm text-danger;
+  }
+
+  .btn {
+    @apply inline-flex cursor-pointer items-center self-start rounded-md px-4 py-2 text-sm font-medium hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-accent text-surface focus:ring-accent;
+  }
+
+  .btn-secondary {
+    @apply border border-ink/20 bg-surface text-ink focus:ring-accent;
+  }
+
+  .btn-danger {
+    @apply border border-danger/30 bg-surface text-danger focus:ring-danger;
+  }
+
+  .badge {
+    @apply self-start rounded-full px-2 py-0.5 text-xs font-bold;
+  }
+
+  .badge-accent {
+    @apply bg-accent text-surface;
+  }
+
+  .badge-muted {
+    @apply border border-ink/20 bg-surface text-ink;
+  }
+
+  .thumb {
+    @apply shrink-0 rounded bg-ink/5 object-cover;
+  }
+
+  .muted {
+    @apply text-ink/70;
+  }
+}

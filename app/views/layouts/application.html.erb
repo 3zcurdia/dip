@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
+    <title><%= content_for?(:title) ? "#{yield(:title)} · Dip" : "Dip" %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="application-name" content="Dip">
     <meta name="mobile-web-app-capable" content="yes">
-    <%= inertia_meta_tags(default_title: content_for(:title) || "Dip") %>
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
 
@@ -15,11 +15,18 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/icon.png">
 
-    <%= stylesheet_link_tag :app %>
-    <%= javascript_include_tag "application", type: "module" %>
+    <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
   </head>
 
-  <body>
-    <%= yield %>
+  <body class="min-h-screen bg-surface text-ink">
+    <div class="flex min-h-screen flex-col">
+      <%= render "layouts/site_header" %>
+
+      <main id="main" class="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-8">
+        <%= render "layouts/flash" %>
+        <%= yield %>
+      </main>
+    </div>
   </body>
 </html>

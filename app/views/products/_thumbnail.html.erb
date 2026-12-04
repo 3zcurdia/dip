@@ -1,0 +1,6 @@
+<%# locals: (product:, size: "h-20 w-20") %>
+<% if product.image_url.present? %>
+  <%= image_tag product.image_url, alt: product.title, class: "thumb #{size}" %>
+<% else %>
+  <div aria-hidden="true" class="thumb <%= size %>"></div>
+<% end %>

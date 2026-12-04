@@ -1,0 +1,10 @@
+<%# Current price plus the change since the first reading. %>
+<%# locals: (product:, price_class: "text-lg font-bold text-ink") %>
+<% observation = product.current_observation %>
+<% if product.pending? %>
+  <p class="<%= price_class %>">Reading first price…</p>
+<% else %>
+  <p class="<%= price_class %>"><%= format_money(observation&.price_cents, observation&.currency) %></p>
+  <% change = product.price_change_cents %>
+  <span class="text-sm <%= change_class(change) %>"><%= format_signed_change(change, observation&.currency) %></span>
+<% end %>

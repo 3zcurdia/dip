@@ -18,8 +18,8 @@ FileUtils.chdir APP_ROOT do
   # Install JavaScript dependencies
   system("yarn install --check-files")
 
-  puts "== Building frontend assets =="
-  system! "yarn build"
+  # JavaScript is served by importmap (no build step); only Tailwind builds.
+  puts "== Building CSS =="
   system! "yarn build:css"
 
   # puts "\n== Copying sample files =="

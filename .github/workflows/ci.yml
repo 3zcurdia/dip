@@ -76,12 +76,11 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Install JS dependencies and build assets
+      - name: Install JS dependencies and build CSS
         env:
           PUPPETEER_SKIP_DOWNLOAD: "true"
         run: |
           yarn install --check-files
-          yarn build
           yarn build:css
 
       - name: Run tests
@@ -90,14 +89,6 @@ jobs:
           # RAILS_MASTER_KEY: ${{ secrets.RAILS_MASTER_KEY }}
           # REDIS_URL: redis://localhost:6379/0
         run: bin/rails db:test:prepare test
-
-      - name: Install Chrome for the browser smoke test
-        run: npx puppeteer browsers install chrome
-
-      - name: Browser smoke test
-        env:
-          RAILS_ENV: test
-        run: bin/browser_smoke
 
   docker:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

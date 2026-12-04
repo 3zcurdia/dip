@@ -1,0 +1,25 @@
+<%# The add-product form. Fields are nested under "product" because the
+    controller reads params.require(:product). %>
+<%# locals: (product:) %>
+<% url_errors = product.errors[:source_url] %>
+<% target_errors = product.errors[:target_text] %>
+<%= form_with url: products_path, scope: :product, id: "new_product", class: "flex flex-col gap-3" do |f| %>
+  <%= f.label :url, "amazon.com.mx product URL", for: "product-url", class: "label" %>
+  <%= f.text_field :url, id: "product-url", value: product.source_url,
+        placeholder: "https://www.amazon.com.mx/dp/...", class: "input", autofocus: true,
+        aria: { invalid: url_errors.any? || nil, describedby: ("product-url-error" if url_errors.any?) } %>
+  <%= render "products/field_error", id: "product-url-error", messages: url_errors %>
+
+  <%= f.label :target_text, "Target price (optional, MXN)", for: "product-target", class: "label" %>
+  <%= f.text_field :target_text, id: "product-target", value: product.target_text,
+        placeholder: "3000.00", class: "input",
+        aria: { invalid: target_errors.any? || nil, describedby: ("product-target-error" if target_errors.any?) } %>
+  <%= render "products/field_error", id: "product-target-error", messages: target_errors %>
+
+  <%= render "products/field_error", id: "product-base-error", messages: product.errors[:base] %>
+
+  <div class="flex flex-wrap items-center gap-3">
+    <%= f.submit "Add product", class: "btn btn-primary", data: { turbo_submits_with: "Adding…" } %>
+    <%= link_to "Cancel", products_path, class: "link text-sm" %>
+  </div>
+<% end %>

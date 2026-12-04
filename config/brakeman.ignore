@@ -1,0 +1,83 @@
+{
+  "ignored_warnings": [
+    {
+      "warning_type": "Cross-Site Scripting",
+      "warning_code": 4,
+      "fingerprint": "00a1b1479c05774a126f573ef7af6a92b7519c2911c0a5079a4a436a54b36174",
+      "check_name": "LinkToHref",
+      "message": "Potentially unsafe model attribute in `link_to` href",
+      "file": "app/views/products/show.html.erb",
+      "line": 30,
+      "link": "https://brakemanscanner.org/docs/warning_types/link_to_href",
+      "code": "link_to(\"View on amazon.com.mx\", Product.includes(:price_observations, :alerts).find(params[:id]).store_url, :target => \"_blank\", :rel => \"noreferrer\", :class => \"link text-sm\")",
+      "render_path": [
+        {
+          "type": "controller",
+          "class": "ProductsController",
+          "method": "show",
+          "line": 13,
+          "file": "app/controllers/products_controller.rb",
+          "rendered": {
+            "name": "products/show",
+            "file": "app/views/products/show.html.erb"
+          }
+        }
+      ],
+      "location": {
+        "type": "template",
+        "template": "products/show"
+      },
+      "user_input": "Product.includes(:price_observations, :alerts).find(params[:id]).store_url",
+      "confidence": "Weak",
+      "cwe_id": [
+        79
+      ],
+      "note": "store_url returns the URL only when it is https (Product#store_url); source_url is also validated as an https amazon.com.mx product URL."
+    },
+    {
+      "warning_type": "Cross-Site Scripting",
+      "warning_code": 4,
+      "fingerprint": "7228f5a153acfa0603354c05a2351fb59e6a48b7dfeabb387f10c85e47e4dcef",
+      "check_name": "LinkToHref",
+      "message": "Potentially unsafe model attribute in `link_to` href",
+      "file": "app/views/products/_product.html.erb",
+      "line": 28,
+      "link": "https://brakemanscanner.org/docs/warning_types/link_to_href",
+      "code": "link_to(\"View on amazon.com.mx\", Product.new.store_url, :target => \"_blank\", :rel => \"noreferrer\", :class => \"link text-sm\")",
+      "render_path": [
+        {
+          "type": "controller",
+          "class": "ProductsController",
+          "method": "index",
+          "line": 6,
+          "file": "app/controllers/products_controller.rb",
+          "rendered": {
+            "name": "products/index",
+            "file": "app/views/products/index.html.erb"
+          }
+        },
+        {
+          "type": "template",
+          "name": "products/index",
+          "line": 15,
+          "file": "app/views/products/index.html.erb",
+          "rendered": {
+            "name": "products/_product",
+            "file": "app/views/products/_product.html.erb"
+          }
+        }
+      ],
+      "location": {
+        "type": "template",
+        "template": "products/_product"
+      },
+      "user_input": "Product.new.store_url",
+      "confidence": "Weak",
+      "cwe_id": [
+        79
+      ],
+      "note": "store_url returns the URL only when it is https (Product#store_url); source_url is also validated as an https amazon.com.mx product URL."
+    }
+  ],
+  "brakeman_version": "8.1.1"
+}

@@ -22,15 +22,31 @@ class ProductsManageTest < ActionDispatch::IntegrationTest
     assert_equal "active", product.reload.status
   end
 
-  test "GET products list shows paused badge" do
+  test "GET products list shows paused badge only on paused products" do
     get products_url
 
     assert_response :success
-    assert_equal "products/index", inertia.component
-    rows = inertia.props[:products]
-    assert rows.all? { |row| row.key?(:status) }
-    assert_equal "paused", rows.find { |row| row[:id] == products(:paused_watch).id }[:status]
-    assert_equal "active", rows.find { |row| row[:id] == products(:pausable_watch).id }[:status]
+    assert_select "##{dom_id(products(:paused_watch))} .badge", "Paused"
+    assert_select "##{dom_id(products(:pausable_watch))} .badge", text: "Paused", count: 0
+  end
+
+  test "GET product page offers pause for active and resume for paused" do
+    get product_url(products(:pausable_watch))
+    assert_select "form[action=?] button", pause_product_path(products(:pausable_watch)), "Pause tracking"
+
+    get product_url(products(:paused_watch))
+    assert_select "form[action=?] button", resume_product_path(products(:paused_watch)), "Resume tracking"
+  end
+
+  test "GET product page has a confirmed remove button" do
+    product = products(:removable_watch)
+
+    get product_url(product)
+
+    assert_select "form[action=?][data-turbo-confirm]", product_path(product) do
+      assert_select "input[name=_method][value=delete]", 1
+      assert_select "button", "Remove product"
+    end
   end
 
   test "DELETE removes product plus alerts and redirects" do

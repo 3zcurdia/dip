@@ -12,7 +12,9 @@ the POST into `Products::FetchJob` (001 D6), so `Products::Create` no longer
 scrapes and `Prices::Recheck` now refreshes title and image. Revised
 2026-12-04: wish-list import added by 005 (`Wishlists::Import`,
 `Wishlists::ImportJob` — no import record) — every imported product rides 001
-D6's deferred first read unchanged.
+D6's deferred first read unchanged. Revised 2026-12-04: Inertia + React +
+esbuild removed; every screen is a server-rendered ERB view on the Hotwire
+stack (importmap + Turbo + Stimulus), Tailwind tokens unchanged.
 
 ---
 
@@ -32,7 +34,7 @@ Current state (what is built):
 | Area | Status |
 | --- | --- |
 | Project skeleton: Rails 8.1 + SQLite + Solid Queue/Cache/Cable + Kamal deploy + CI | built |
-| Frontend scaffold: Inertia + React (esbuild) + Tailwind (CLI) | built |
+| Frontend: ERB views + Hotwire (importmap, Turbo, Stimulus) + Tailwind (CLI) | built |
 | Product tracking (add an amazon.com.mx URL, list with current price) | built |
 | Price history and scheduled checks | built |
 | Target-price alerts (in-app) | building (003 in progress) |
@@ -65,7 +67,7 @@ rows in the same change.
 | 3 | ~~Price-check cadence~~ — resolved by 002 (2026-11-26): hourly at minute 7 with a 5-second sleep between scrapes (pacing), one single sweep over `Product.checkable` rather than per-product fan-out | `002-price-checks.md` §2.1 (E2, E3) |
 | 4 | Alert semantics: one alert per target hit or per drop, and how an alert re-arms | `003-target-alerts.md`, at plan time |
 | 5 | ~~Remove semantics~~ — resolved by 004 (2026-12-02): hard delete — the product row plus its price observations plus its alerts go away via `dependent: :destroy`, and the freed `source_url` becomes reusable; no archive | `004-manage-tracking.md` §1.6 Q1-Q2 and §2.2 (done) |
-| 6 | `turbo-rails` and `stimulus-rails` stay in the Gemfile unused (interview decision 2026-11-24) — keep or remove in a later cleanup | not a feature; decide with the user |
+| 6 | ~~`turbo-rails` and `stimulus-rails` unused~~ — resolved 2026-12-04: Inertia removed, Turbo and Stimulus load through importmap on every page | user decision (done) |
 
 ## 2. Stack
 
@@ -79,15 +81,14 @@ rows in the same change.
   migration paths (`db/cache_migrate`, `db/queue_migrate`, `db/cable_migrate`).
   The schema source of truth is `db/schema.rb` — app tables so far:
   `products` and `price_observations` (added by 001).
-- **UI: Inertia + React.** Since 000 (2026-11-24) the pipeline is the
-  skeleton's own: `jsbundling-rails` + esbuild bundles
-  `app/frontend/entrypoints/inertia.jsx` (with a manual page registry) into
-  `app/assets/builds/application.js`, `cssbundling-rails` +
-  `@tailwindcss/cli` compiles `app/frontend/entrypoints/application.css`
-  into `application.css`, and `inertia_rails` 3.23.0 is wired up
-  (initializer, `InertiaController`, `HomeController`, test hookup).
-  `turbo-rails` and `stimulus-rails` stay in the Gemfile, unused — no
-  Turbo/Stimulus code is written (interview decision 2026-11-24).
+- **UI: classic Rails views on Hotwire** (since 2026-12-04, replacing
+  Inertia + React). Every screen is an ERB template under `app/views/`.
+  JavaScript is served by `importmap-rails` with no build step
+  (`config/importmap.rb`, entrypoint `app/javascript/application.js`, which
+  loads Turbo and the Stimulus controllers in `app/javascript/controllers/`).
+  CSS: `cssbundling-rails` + `@tailwindcss/cli` compiles
+  `app/assets/stylesheets/application.tailwind.css` into
+  `app/assets/builds/application.css`.
 - **Background work:** Solid Queue, running inside Puma in production
   (`SOLID_QUEUE_IN_PUMA: true`). Recurring schedules live in
   `config/recurring.yml`.
@@ -101,28 +102,28 @@ rows in the same change.
 - **Scraping:** the `nojx` npm CLI (Puppeteer-based), invoked as a subprocess.
   Release one scrapes amazon.com.mx product pages only.
 - **Testing:** Minitest via `bin/rails test`, parallelized, `fixtures :all`;
-  system tests are disabled (`config.generators.system_tests = nil`). Inertia
-  responses are asserted with `InertiaRails::Testing`.
+  system tests are disabled (`config.generators.system_tests = nil`). Pages
+  are asserted on their HTML with `assert_select`.
 - **Lint:** `rubocop-rails-omakase` via `bin/rubocop`, zero local overrides.
-  No JS linter and no typechecker as of 2026-11-24 (JSX, no TypeScript).
+  No JS linter (the only JS is the importmap entrypoint and Stimulus controllers).
 - **File storage:** Active Storage is available (`image_processing`, libvips)
   but unused.
 - **Deploy:** Kamal (`bin/kamal`) to 192.168.0.1, local registry
   `localhost:5555`, Thruster in front, SQLite + Active Storage on the
   `dip_storage` volume; secrets via `.kamal/secrets` + `RAILS_MASTER_KEY`.
 - **Unused gems:** `jbuilder` is in the Gemfile but nothing renders JSON with
-  it; `turbo-rails` and `stimulus-rails` are present but unused (see above).
+  it.
 
 Commands the build agent runs (always through the project's own entry points):
 
 ```
 install         bundle install && yarn install
 console         bin/rails console
-server          bin/dev                    (foreman: bin/rails server + both watchers)
-build           yarn build                 (esbuild → app/assets/builds/application.js)
+server          bin/dev                    (foreman: bin/rails server + Tailwind watcher)
 build css       yarn build:css             (Tailwind CLI → app/assets/builds/application.css)
+pin a JS pkg    bin/importmap pin <package>
 test            bin/rails test
-test one file   bin/rails test test/integration/root_test.rb
+test one file   bin/rails test test/integration/products_test.rb
 migrate         bin/rails db:migrate
 reset test db   bin/rails db:test:prepare
 lint            bin/rubocop
@@ -135,12 +136,12 @@ This list is authoritative from feature 000 onward. A feature doc's verify step
 and `implement-feature`'s final verification both come from here, so every line
 must be copy-pasteable on a clean checkout of this machine.
 
-**Since 000** (2026-11-24): `yarn build` runs esbuild →
-`app/assets/builds/application.js`, `yarn build:css` runs the Tailwind CLI →
-`application.css`, `bin/dev` runs the rails server + both watchers, and
-`nojx` is installed from `package.json` (invoked as
-`node_modules/.bin/nojx`). `bin/setup` builds both assets because the root
-test renders the layout (`javascript_include_tag` resolves exactly).
+**Since 2026-12-04:** `yarn build:css` runs the Tailwind CLI →
+`application.css`; there is no JS build. `bin/dev` runs the rails server +
+the Tailwind watcher, and `nojx` is installed from `package.json` (invoked as
+`node_modules/.bin/nojx`), which is why Node stays in the toolchain and the
+Docker image. `bin/setup` builds the CSS because every integration test renders
+the layout (`stylesheet_link_tag` resolves exactly).
 
 ## 3. Domain map
 
@@ -154,11 +155,12 @@ where a thing lives.
   `app/models/application_record.rb`.
 - `ApplicationJob` — abstract Active Job base; every job inherits it.
   `app/jobs/application_job.rb`.
-- `ApplicationController` — `allow_browser versions: :modern`; all controllers
+- `ApplicationController` — `allow_browser versions: :modern` and the
+  `unread_alerts_count` helper the header badge reads; all controllers
   inherit it. `app/controllers/application_controller.rb`.
-- `InertiaController` — base for every Inertia page controller; shared props go
-  through `inertia_share` here. Lives at `app/controllers/inertia_controller.rb`
-  (created by 000).
+- `ApplicationHelper` — the display rules: `format_money` (es-MX style,
+  `$3,299.00`), `format_signed_change`, `format_timestamp` (UTC).
+  `app/helpers/application_helper.rb`.
 - `Dip::Application` — Rails application config, `config/application.rb`.
 - `Product` — one tracked product = one amazon.com.mx product URL; owns its
   title, image URL and source URL (normalized by Rails `normalizes`, which
@@ -213,7 +215,8 @@ where a thing lives.
   (built by 005, simplified by user decision 2026-12-04).
 - `Wishlists::ImportJob` — runs `Wishlists::Import.call(url:)` for a wish
   list URL; the URL is the whole payload, so there is no id to find. Safe to
-  run twice; enqueued by the products controller, never scheduled.
+  run twice; enqueued by `ImportsController#create` (`POST /import`, form
+  at `/import/new`), never scheduled.
   `app/jobs/wishlists/import_job.rb` (built by 005).
 
 ### Target domain (to be built, name things this way)
@@ -234,13 +237,12 @@ file.
 | Domain behavior | `app/models/` | First choice. Rich models, concerns for shared traits. |
 | Multi-source orchestration | `app/services/<Noun>/<Verb>.rb` | `Klass.call(**kwargs)` wrapping `new(...).call`. Only when a use case spans several models *and* an external source. |
 | CLI and provider clients | `app/services/<provider>/` | Thin wrappers around an HTTP or CLI boundary (e.g. `app/services/nojx/`). No domain logic. |
-| HTTP boundary | `app/controllers/` | One resource per controller. Every action renders Inertia (`render inertia: ...`). Strong parameters, never the raw hash. |
+| HTTP boundary | `app/controllers/` | One resource per controller. Actions set instance variables and render the ERB template of the same name. Strong parameters, never the raw hash. |
 | Access rules | — | None: Dip has no accounts and no authorization of any kind (user decision, 2026-11-24). A future access gate is a product decision that arrives in a feature doc and updates `§8`; one is never added silently. |
 | Background work | `app/jobs/<Namespace>/<Name>Job.rb` | `perform(id)`; `find_by` then `return unless`; the job calls a model or service, it holds no logic. |
-| Inertia pages | `app/frontend/pages/<controller>/<action>.jsx` | Component name = `controller_path/action_name` (e.g. `home/index`). Default export is the page. |
-| React components | `app/frontend/components/` | Shared UI primitives. Page-local JSX stays in the page file until it repeats. |
-| Frontend entrypoints | `app/frontend/entrypoints/` | Exactly two files: `inertia.jsx` (Inertia app) and `application.css` (Tailwind + theme tokens). |
-| Views | `app/views/layouts/application.html.erb` | The only ERB layout; renders the Inertia root. No per-action ERB templates. |
+| Views | `app/views/<controller>/<action>.html.erb` | One template per action; repeated markup becomes a partial (`_product`, `_price`, `_thumbnail`). The layout renders `layouts/_site_header` and `layouts/_flash`. |
+| JavaScript | `app/javascript/` | `application.js` (importmap entrypoint) and Stimulus controllers in `controllers/`. Pin packages with `bin/importmap pin`. |
+| Styles | `app/assets/stylesheets/application.tailwind.css` | Tailwind + theme tokens + the small component classes (`btn`, `card`, `input`, `badge`, …). |
 | Tests | `test/`, mirroring `app/` | Minitest: `test/models/`, `test/services/`, `test/jobs/`, `test/integration/` for pages. |
 | Docs | `.opencode/docs/` | `architecture.md` and `features/`, updated in the same change as the code they describe. |
 
@@ -302,26 +304,26 @@ against this repo's own files. They override general style advice.
 
 ## 6. Interface conventions
 
-- **Inertia + React for every screen.** Server-rendered ERB is limited to the
-  application layout and the Inertia page payload. The narrow case that earns
-  an exception: none planned — Dip has no public marketing or document pages.
-  Turbo/Stimulus is not used (the gems sit in the Gemfile unused).
-- **Component library:** none installed as of 2026-11-24 (no shadcn, no Radix,
-  no Headless UI). Shared primitives go to `app/frontend/components/` the
-  second time a piece of markup repeats; Tailwind utility classes come before
-  any hand-written CSS. If a component library is ever adopted, this line
-  changes first.
+- **Server-rendered ERB on Hotwire for every screen.** Turbo Drive handles
+  navigation and form submission; reach for Turbo Frames/Streams or a Stimulus
+  controller only when a page needs interactivity that a plain form and
+  redirect cannot give. No client-side rendering.
+- **Component library:** none. Shared markup becomes a partial the second time
+  it repeats; Tailwind utility classes come first, and a class that repeats on
+  many elements becomes a component class in the stylesheet.
 - **Color and theme:** tokens are declared in
-  `app/frontend/entrypoints/application.css` inside a Tailwind v4 `@theme`
-  block: `--color-ink`, `--color-surface`, `--color-accent`, `--color-danger`.
-  Light theme only; there is no theme switcher. The banned shortcut: hex or rgb
-  literals in JSX — use the token classes (`text-ink`, `bg-surface`,
-  `bg-accent`, `text-danger`).
-- **State handling:** forms use Inertia's `useForm` (configured with
-  `withAllErrors: true`) and render inline field errors from the errors hash;
-  lists render an explicit empty state whenever their prop is `[]`; a
-  submitting control disables itself while the visit is in flight; unread
-  alerts surface as a badge count.
+  `app/assets/stylesheets/application.tailwind.css` inside a Tailwind v4
+  `@theme` block: `--color-ink`, `--color-surface`, `--color-accent`,
+  `--color-danger`. Light theme only. The banned shortcut: hex or rgb literals
+  in templates — use the token classes (`text-ink`, `bg-surface`, `bg-accent`,
+  `text-danger`).
+- **State handling:** forms post to the controller; a failed save re-renders
+  the template with `status: :unprocessable_content` (Turbo renders it in
+  place) and inline field errors (`aria-invalid` + an error paragraph); a
+  success redirects with `status: :see_other` and a flash notice. Submit
+  buttons use `data-turbo-submits-with` while in flight; destructive buttons
+  use `data-turbo-confirm`. Lists render an explicit empty state. Unread alerts
+  surface as a badge count in the header.
 - **Accessibility floor:** every input has a `<label>`, every control is
   keyboard reachable with a visible focus ring, product images carry `alt` set
   to the product title, and text meets WCAG AA contrast against its background.
@@ -331,10 +333,11 @@ against this repo's own files. They override general style advice.
 - **Runner:** Minitest via `bin/rails test`, parallelized with `fixtures :all`.
   Tests live in `test/` mirroring `app/`, named `*_test.rb`; each test name
   reads `test <observable behavior>`.
-- **Inertia assertions:** responses are asserted through
-  `InertiaRails::Testing` (shipped with `inertia_rails` 3.23.0,
-  `lib/inertia_rails/testing.rb`): its `inertia` helper exposes `component`,
-  `props` and `flash`. Wired up in `test/test_helper.rb` since 000.
+- **Page assertions:** integration tests assert the rendered HTML with
+  `assert_select` (ids such as `#products`, `dom_id(record)`,
+  `#product-url-error` are the stable hooks). There is no browser test: the
+  only JavaScript is Turbo and Stimulus, so the HTML the server renders is
+  what the user gets.
 - **Every new surface is tested for:** the happy path, the failure path, and —
   for jobs — a second run being idempotent.
 - **External systems:** the `nojx` CLI is the only one. The stubbing pattern
@@ -369,6 +372,6 @@ against this repo's own files. They override general style advice.
   credentials in `.kamal/secrets`. Nothing secret is ever committed or copied
   into an image.
 - **CSRF:** Rails' `protect_from_forgery` with the token from `csrf_meta_tags`;
-  Inertia sends it on every visit.
+  Turbo sends it on every form submission.
 - **Rate limiting:** none. Dip is self-hosted behind Thruster with no
   unauthenticated surface to protect. Revisit only if that changes.

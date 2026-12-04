@@ -1,0 +1,8 @@
+<% content_for :title, "Import a wish list" %>
+
+<%= link_to "← Back to tracked products", products_path, class: "link self-start text-sm" %>
+
+<h1 class="text-3xl font-bold text-ink">Import a wish list</h1>
+<p class="muted">Paste a public amazon.com.mx wish list. Dip adds every product on it and reads each one in the background.</p>
+
+<%= render "imports/form", source_url: @source_url, error: @error %>

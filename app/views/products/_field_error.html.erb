@@ -1,0 +1,4 @@
+<%# locals: (id:, messages:) %>
+<% if messages.present? %>
+  <p id="<%= id %>" role="alert" class="field-error"><%= Array(messages).to_sentence %></p>
+<% end %>

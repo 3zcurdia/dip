@@ -1,0 +1,20 @@
+<% content_for :title, "Target price · #{@product.title}" %>
+
+<%= link_to "← Back to #{@product.title}", product_path(@product), class: "link self-start text-sm" %>
+
+<h1 class="text-3xl font-bold text-ink">Target price</h1>
+<p class="muted"><%= @product.title %></p>
+
+<% target_errors = @product.errors[:target_text] %>
+<%= form_with model: @product, scope: :product, url: product_path(@product), method: :patch, class: "flex flex-col gap-3" do |f| %>
+  <%= f.label :target_text, "Target price (MXN) — leave blank to clear it", for: "product-target", class: "label" %>
+  <%= f.text_field :target_text, id: "product-target", value: params.dig(:product, :target_text) || @product.target_text,
+        placeholder: "3000.00", class: "input",
+        aria: { invalid: target_errors.any? || nil, describedby: ("product-target-error" if target_errors.any?) } %>
+  <%= render "products/field_error", id: "product-target-error", messages: target_errors %>
+
+  <div class="flex flex-wrap items-center gap-3">
+    <%= f.submit "Save target", class: "btn btn-primary", data: { turbo_submits_with: "Saving…" } %>
+    <%= link_to "Cancel", product_path(@product), class: "link text-sm" %>
+  </div>
+<% end %>
