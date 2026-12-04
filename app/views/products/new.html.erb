@@ -1,0 +1,8 @@
+<% content_for :title, "Add a product" %>
+
+<%= link_to "← Back to tracked products", products_path, class: "link self-start text-sm" %>
+
+<h1 class="text-3xl font-bold text-ink">Add a product</h1>
+<p class="muted">Paste an amazon.com.mx product URL. Dip reads its first price in the background.</p>
+
+<%= render "products/form", product: @product %>

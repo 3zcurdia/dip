@@ -1,0 +1,29 @@
+<%# locals: (product:) %>
+<li id="<%= dom_id(product) %>" class="card">
+  <div class="flex gap-4">
+    <%= render "products/thumbnail", product: product %>
+
+    <div class="flex min-w-0 flex-col gap-1">
+      <%= link_to product.title, product_path(product), class: "font-semibold text-ink underline focus:outline-none focus:ring-2 focus:ring-accent" %>
+      <% if product.status == "paused" %>
+        <span class="badge badge-muted">Paused</span>
+      <% end %>
+
+      <%= render "products/price", product: product %>
+
+      <% if !product.pending? && product.current_observation.nil? && product.last_scrape_error.present? %>
+        <p role="alert" class="text-sm text-danger">Couldn't read this page yet — Dip retries it on every scheduled check.</p>
+      <% end %>
+
+      <% if product.target_set? %>
+        <span class="text-sm muted">Target: <%= format_money(product.target_price_cents, product.target_currency) %></span>
+      <% end %>
+
+      <% if product.has_unread_alert? %>
+        <span class="badge badge-accent">Target reached</span>
+      <% end %>
+    </div>
+  </div>
+
+  <%= link_to "View on amazon.com.mx", product.store_url, target: "_blank", rel: "noreferrer", class: "link text-sm" %>
+</li>

@@ -40,6 +40,16 @@ class Product < ApplicationRecord
     raw
   end
 
+  # Contract: source_url when it is an https URL, nil otherwise — the only
+  # form of the URL views may use as a link href (validation already
+  # guarantees an https amazon.com.mx URL; this keeps a javascript: or other
+  # scheme from ever reaching an href). Raises nothing.
+  def store_url
+    source_url if URI.parse(source_url.to_s).is_a?(URI::HTTPS)
+  rescue URI::InvalidURIError
+    nil
+  end
+
   # Contract: the latest observation by observed_at then id; nil when the
   # product has no observations.
   def current_observation

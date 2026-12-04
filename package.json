@@ -2,19 +2,12 @@
   "name": "app",
   "private": true,
   "scripts": {
-    "build": "esbuild app/frontend/entrypoints/inertia.jsx --bundle --sourcemap --format=esm --jsx=automatic --outfile=app/assets/builds/application.js --public-path=/assets",
-    "build:css": "npx @tailwindcss/cli -i ./app/frontend/entrypoints/application.css -o ./app/assets/builds/application.css --minify"
+    "build:css": "npx @tailwindcss/cli -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --minify"
   },
   "dependencies": {
-    "@inertiajs/react": "^3.11.0",
     "@tailwindcss/cli": "^4.3.5",
     "@tailwindcss/forms": "^0.5.11",
     "nojx": "^0.2.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5"
-  },
-  "devDependencies": {
-    "esbuild": "^0.28.2"
   }
 }

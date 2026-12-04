@@ -225,4 +225,10 @@ class ProductTest < ActiveSupport::TestCase
     now = Time.current.utc
     now.change(usec: now.usec)
   end
+
+  test "store_url returns only https URLs" do
+    assert_equal "https://www.amazon.com.mx/dp/B0EXAMPLE1", products(:added_product).store_url
+    # instantiate loads a raw row, skipping the normalizer, like a bad DB value would.
+    assert_nil Product.instantiate("source_url" => "javascript:alert(1)").store_url
+  end
 end

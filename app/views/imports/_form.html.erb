@@ -1,0 +1,13 @@
+<%# locals: (source_url: nil, error: nil) %>
+<%= form_with url: imports_path, scope: :import, id: "import_wish_list", class: "flex flex-col gap-3" do |f| %>
+  <%= f.label :source_url, "Public wish list URL", for: "wish-list-url", class: "label" %>
+  <%= f.text_field :source_url, id: "wish-list-url", value: source_url, autofocus: true,
+        placeholder: "https://www.amazon.com.mx/hz/wishlist/ls/...", class: "input",
+        aria: { invalid: error.present? || nil, describedby: ("wish-list-url-error" if error.present?) } %>
+  <%= render "products/field_error", id: "wish-list-url-error", messages: error %>
+
+  <div class="flex flex-wrap items-center gap-3">
+    <%= f.submit "Import wish list", class: "btn btn-primary", data: { turbo_submits_with: "Importing…" } %>
+    <%= link_to "Cancel", products_path, class: "link text-sm" %>
+  </div>
+<% end %>

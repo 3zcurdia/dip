@@ -1,0 +1,17 @@
+<% content_for :title, "Tracked products" %>
+
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <h1 class="text-3xl font-bold text-ink">Tracked products</h1>
+  <div class="flex flex-wrap gap-3">
+    <%= link_to "Add product", new_product_path, class: "btn btn-primary" %>
+    <%= link_to "Import wish list", new_imports_path, class: "btn btn-secondary" %>
+  </div>
+</div>
+
+<% if @products.empty? %>
+  <p class="muted">No products tracked yet. <%= link_to "Add an amazon.com.mx product", new_product_path, class: "link" %> or <%= link_to "import a wish list", new_imports_path, class: "link" %> to start watching prices.</p>
+<% else %>
+  <ul id="products" class="flex flex-col gap-4">
+    <%= render partial: "products/product", collection: @products, as: :product %>
+  </ul>
+<% end %>

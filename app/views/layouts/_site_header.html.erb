@@ -1,0 +1,13 @@
+<header class="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 bg-surface px-8 py-4">
+  <%= link_to "Dip", root_path, class: "text-lg font-bold text-ink focus:outline-none focus:ring-2 focus:ring-accent" %>
+
+  <nav aria-label="Main" class="flex items-center gap-4">
+    <%= link_to "Products", products_path, class: "nav-link" %>
+    <%= link_to alerts_path, class: "nav-link" do %>
+      Alerts
+      <% if unread_alerts_count.positive? %>
+        <span id="unread-alerts-badge" class="badge badge-accent" aria-label="<%= pluralize(unread_alerts_count, "unread alert") %>"><%= unread_alerts_count %></span>
+      <% end %>
+    <% end %>
+  </nav>
+</header>
