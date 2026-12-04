@@ -21,6 +21,7 @@ Rails 8.1 app "dip": SQLite, classic server-rendered ERB views on Hotwire (impor
 - Brakeman: the two `link_to … store_url` hrefs are recorded in `config/brakeman.ignore` (the URL is https-only by `Product#store_url`). Don't add entries there without a note on why the warning is safe.
 - Full local gate: `bin/ci` — order matters and is stricter than GitHub CI: setup → rubocop → `bin/bundler-audit` → `yarn audit` → `bin/brakeman --exit-on-warn --exit-on-error` → `bin/rails test` → `env RAILS_ENV=test bin/rails db:seed:replant`. Run it before claiming done.
 - GitHub CI (`.github/workflows/ci.yml`) runs brakeman, bundler-audit, rubocop, then sets up Node (`.node-version`), runs `yarn install --check-files` + `yarn build:css` (the tests render the layout, so the built CSS must exist) and `bin/rails db:test:prepare test`. Test job installs `libvips` and `node-gyp` (needed by `image_processing`); `PUPPETEER_SKIP_DOWNLOAD` skips the Chrome download for `nojx` on CI (the tests use a fake `nojx`).
+- Container images: `ghcr.io/3zcurdia/dip` is built/pushed **only manually** via the "Build image" workflow (`.github/workflows/build-image.yml`, `workflow_dispatch` — click "Run workflow" in the Actions tab); it runs the CI checks first and never runs on push.
 
 ## Database
 
