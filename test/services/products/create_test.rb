@@ -1,44 +1,26 @@
 require "test_helper"
 
 class Products::CreateTest < ActiveSupport::TestCase
-  setup do
-    Nojx::Client.default_bin = Rails.root.join("test/support/bin/fake_nojx").to_s
-  end
+  include ActiveJob::TestHelper
 
-  teardown do
-    Nojx::Client.default_bin = nil
-  end
-
-  test "creates product plus first observation on valid scrape" do
+  test "saves the product with a placeholder title and enqueues its first read" do
     product = nil
 
     assert_difference "Product.count", 1 do
-      assert_difference "PriceObservation.count", 1 do
-        product = Products::Create.call(url: "https://www.amazon.com.mx/Silla-Gamer/dp/B0GOOD?tag=aff")
+      assert_no_difference "PriceObservation.count" do
+        assert_enqueued_with(job: Products::FetchJob) do
+          product = Products::Create.call(url: "https://www.amazon.com.mx/Silla-Gamer/dp/B0GOOD?tag=aff")
+        end
       end
     end
 
     assert product.persisted?
-    assert_equal "La silla gamer", product.title
+    assert product.errors.empty?
+    assert_equal "B0GOOD", product.title
     assert_equal "https://www.amazon.com.mx/dp/B0GOOD", product.source_url
-    assert_equal "https://m.media-amazon.com/images/I/example1.jpg", product.image_url
-
-    observation = product.price_observations.sole
-    assert_equal 123_456, observation.price_cents
-    assert_equal "MXN", observation.currency
-    assert observation.observed_at.present?
-  end
-
-  test "saves nothing and errors on scrape failure" do
-    product = nil
-
-    assert_no_difference [ "Product.count", "PriceObservation.count" ] do
-      product = Products::Create.call(url: "https://www.amazon.com.mx/dp/B0FAIL")
-    end
-
-    refute product.persisted?
-    assert_equal "https://www.amazon.com.mx/dp/B0FAIL", product.source_url
-    assert_match(/scrape/i, product.errors[:base].join(" "))
+    assert_nil product.image_url
+    assert_nil product.current_price_cents
+    assert product.pending?
   end
 
   test "saves nothing and errors on duplicate URL" do
@@ -46,7 +28,9 @@ class Products::CreateTest < ActiveSupport::TestCase
     product = nil
 
     assert_no_difference "Product.count" do
-      product = Products::Create.call(url: "https://www.amazon.com.mx/Otra-Silla/dp/B0DUPE99?ref=dup")
+      assert_no_enqueued_jobs do
+        product = Products::Create.call(url: "https://www.amazon.com.mx/Otra-Silla/dp/B0DUPE99?ref=dup")
+      end
     end
 
     refute product.persisted?

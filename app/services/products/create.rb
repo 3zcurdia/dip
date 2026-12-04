@@ -1,6 +1,4 @@
 class Products::Create
-  SPEC_PATH = Rails.root.join("config/nojx/amazon_mx_product.json")
-
   def self.call(url:, target_text: nil)
     new(url, target_text).call
   end
@@ -10,13 +8,17 @@ class Products::Create
     @target_text = target_text
   end
 
-  # Contract: assigns url to Product for normalization and validation,
-  # optionally assigns the typed target price, scrapes the product page once,
-  # and creates the Product plus its first PriceObservation in one
-  # transaction. On failure returns an unpersisted Product carrying errors on
-  # :source_url (bad or duplicate URL), :target_text (a target that is not a
-  # positive price) or :base (scrape failure) and saves nothing. Never raises
-  # for user input; raises only on programmer error (missing spec file).
+  # Contract: assigns url to Product for normalization and validation and
+  # optionally assigns the typed target price. On invalid input returns an
+  # unpersisted Product carrying errors on :source_url (bad or duplicate
+  # URL) or :target_text (a target that is not a positive price) and saves
+  # nothing. On valid input saves the Product with the /dp/ or /gp/ segment
+  # of its URL as a placeholder title and enqueues Products::FetchJob, which
+  # reads the page and stores the real title, image and first
+  # PriceObservation. This call never scrapes, so it never blocks on
+  # amazon.com.mx; a page that cannot be read is reported by the job and the
+  # sweep, not here. Never raises for user input; raises only on programmer
+  # error.
   def call
     product = Product.new
 
@@ -27,29 +29,13 @@ class Products::Create
 
     product.source_url = url
     product.target_text = target_text if target_text.present?
+    product.title = placeholder_title(product.source_url)
 
-    # Title comes from the scrape; the placeholder keeps its presence
-    # validation from masking the URL checks in this pass, and it is never
-    # saved: either the scrape replaces it or nothing is persisted.
-    product.title = url
     product.valid?
-    return product if product.errors.where(:source_url).any?
-    return product if product.errors.where(:target_text).any?
+    return product if product.errors.any?
 
-    data = Nojx::Client.call(url: product.source_url, spec_path: SPEC_PATH)
-    price_cents = data && Prices::ParsePrice.call(text: data["price"])
-    if data.nil? || data["title"].blank? || price_cents.nil? || price_cents <= 0
-      product.errors.add(:base, "Scrape failed: the product page could not be read, nothing was saved.")
-      return product
-    end
-
-    product.title = data["title"]
-    product.image_url = data["image"]
-
-    ActiveRecord::Base.transaction do
-      product.save!
-      product.price_observations.create!(price_cents: price_cents, currency: "MXN", observed_at: Time.current)
-    end
+    product.save!
+    Products::FetchJob.perform_later(product)
     product
   rescue ActiveRecord::RecordNotUnique
     product.errors.add(:source_url, "has already been tracked")
@@ -59,4 +45,13 @@ class Products::Create
   private
 
   attr_reader :url, :target_text
+
+  # Contract: the /dp/<id> or /gp/<id> segment of a normalized source_url —
+  # a truthful stand-in for the title until the page has been read, so a
+  # product whose first read keeps failing still names itself. The URL is
+  # normalized and validated before this runs, so the path always carries
+  # that segment. Raises nothing.
+  def placeholder_title(normalized_url)
+    normalized_url.split("/").last
+  end
 end

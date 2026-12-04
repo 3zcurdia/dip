@@ -58,6 +58,14 @@ class Product < ApplicationRecord
     last.price_cents - first.price_cents
   end
 
+  # Contract: true when the product has never been checked and holds no
+  # price reading yet — the state it is in between Products::Create and the
+  # first Products::FetchJob run. False for a product that has a reading or
+  # whose check has been recorded, including a failed one. Raises nothing.
+  def pending?
+    last_checked_at.nil? && price_observations.empty?
+  end
+
   # Contract: marks a check as run at `at` and clears any earlier scrape
   # failure marker. Returns true. Raises ActiveRecord::RecordInvalid on
   # validation failure (programmer error). Creates no observation.

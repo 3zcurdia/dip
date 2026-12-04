@@ -107,7 +107,9 @@ export default function ProductsShow({ product, observations = [] }) {
         <h2 className="text-xl font-semibold text-ink">Price history</h2>
         {observations.length === 0 ? (
           <p className="text-ink/70">
-            No price readings yet — the first scheduled check will add one.
+            {product.pending
+              ? 'No price readings yet — Dip is reading this product’s page for the first time.'
+              : 'No price readings yet — the first scheduled check will add one.'}
           </p>
         ) : (
           <ol className="flex flex-col gap-2">

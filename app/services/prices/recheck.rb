@@ -11,7 +11,9 @@ class Prices::Recheck
     @product = product
   end
 
-  # Contract: scrapes product.source_url once and, on success, appends one
+  # Contract: scrapes product.source_url once and, on success, refreshes the
+  # product's title and image from the page (this is what replaces the
+  # placeholder title a product is created with), appends one
   # PriceObservation (MXN, observed_at now in UTC), marks the check
   # successful on the product and — when the new price reaches the product's
   # target and no unread alert exists yet — raises one Alert carrying the
@@ -43,6 +45,8 @@ class Prices::Recheck
         currency: "MXN",
         observed_at: Time.current.utc
       )
+      product.title = data["title"] if data["title"].present?
+      product.image_url = data["image"] if data["image"].present?
       product.record_success!
 
       if product.target_hit_by?(recorded.price_cents) && !product.has_unread_alert?

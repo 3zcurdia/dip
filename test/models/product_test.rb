@@ -44,6 +44,23 @@ class ProductTest < ActiveSupport::TestCase
     assert_equal newest, product.current_observation
   end
 
+  test "pending? is true only while the product has no reading and no recorded check" do
+    product = Product.create!(title: "B0PEND01", source_url: "https://www.amazon.com.mx/dp/B0PEND01")
+
+    assert product.pending?
+
+    product.price_observations.create!(price_cents: 123_456, currency: "MXN", observed_at: Time.utc(2026, 12, 4, 10))
+
+    refute product.pending?
+  end
+
+  test "pending? is false once a failed check is recorded" do
+    product = Product.create!(title: "B0PEND02", source_url: "https://www.amazon.com.mx/dp/B0PEND02")
+    product.record_failure!(message: "Scrape failed: unreadable page")
+
+    refute product.pending?
+  end
+
   test "status defaults to active on create" do
     product = Product.create!(title: "La silla gamer", source_url: "https://www.amazon.com.mx/dp/B0STAT01")
 

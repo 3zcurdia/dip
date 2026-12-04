@@ -15,6 +15,13 @@ class ProductsController < InertiaController
     }
   end
 
+  # Contract: validates the submitted url and target without scraping. On
+  # invalid input re-renders products/index with the inline errors and saves
+  # nothing; on valid input saves the product with a placeholder title,
+  # enqueues its first page read (Products::FetchJob) and redirects to the
+  # list, so the redirect returns in milliseconds instead of waiting on
+  # amazon.com.mx. The list shows that product as pending until the job
+  # stores its title, image and first observation. 404 never happens here.
   def create
     product = Products::Create.call(url: product_params[:url], target_text: product_params[:target_text])
 
@@ -94,12 +101,14 @@ class ProductsController < InertiaController
         image_url: product.image_url,
         source_url: product.source_url,
         status: product.status,
+        pending: product.pending?,
         price_cents: observation&.price_cents,
         currency: observation&.currency,
         change_cents: product.price_change_cents,
         observations_count: product.price_observations.size,
         target_price_cents: product.target_price_cents,
         target_currency: product.target_currency,
+        last_scrape_error: product.last_scrape_error,
         has_unread_alert: product.has_unread_alert?
       }
     end
@@ -114,6 +123,7 @@ class ProductsController < InertiaController
       image_url: product.image_url,
       source_url: product.source_url,
       status: product.status,
+      pending: product.pending?,
       price_cents: latest&.price_cents,
       currency: latest&.currency,
       change_cents: product.price_change_cents,

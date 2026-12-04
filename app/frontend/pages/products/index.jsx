@@ -135,20 +135,32 @@ export default function ProductsIndex({ products = [], errors = {}, unread_alert
                       </span>
                     )}
                     <p className="text-lg font-bold text-ink">
-                      {formatMoney(product.price_cents, product.currency)}
+                      {product.pending
+                        ? 'Reading first price…'
+                        : formatMoney(product.price_cents, product.currency)}
                     </p>
-                    {product.observations_count < 2 ? (
-                      <span className="text-sm text-ink/70">$0.00 (0%)</span>
-                    ) : (
-                      <span
-                        className={
-                          product.change_cents < 0
-                            ? 'text-sm text-accent'
-                            : 'text-sm text-danger'
-                        }
-                      >
-                        {formatSignedChange(product.change_cents, product.currency)}
-                      </span>
+                    {!product.pending && (
+                      <>
+                        {product.observations_count < 2 ? (
+                          <span className="text-sm text-ink/70">$0.00 (0%)</span>
+                        ) : (
+                          <span
+                            className={
+                              product.change_cents < 0
+                                ? 'text-sm text-accent'
+                                : 'text-sm text-danger'
+                            }
+                          >
+                            {formatSignedChange(product.change_cents, product.currency)}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {!product.pending && product.price_cents == null && product.last_scrape_error && (
+                      <p role="alert" className="text-sm text-danger">
+                        Couldn't read this page yet — Dip retries it on every scheduled
+                        check.
+                      </p>
                     )}
                     {product.target_price_cents != null && (
                       <span className="text-sm text-ink/70">

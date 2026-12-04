@@ -1,13 +1,7 @@
 require "test_helper"
 
 class ProductsTest < ActionDispatch::IntegrationTest
-  setup do
-    Nojx::Client.default_bin = Rails.root.join("test/support/bin/fake_nojx").to_s
-  end
-
-  teardown do
-    Nojx::Client.default_bin = nil
-  end
+  include ActiveJob::TestHelper
 
   test "GET /products renders products/index with products prop" do
     get products_url
@@ -37,10 +31,12 @@ class ProductsTest < ActionDispatch::IntegrationTest
     assert_equal "MXN", added[:currency]
   end
 
-  test "POST /products with valid URL creates and redirects see_other" do
+  test "POST /products with valid URL saves the product and enqueues its first read" do
     assert_difference "Product.count", 1 do
-      assert_difference "PriceObservation.count", 1 do
-        post products_url, params: { product: { url: "https://www.amazon.com.mx/Silla/dp/B0POST01?tag=aff" } }
+      assert_no_difference "PriceObservation.count" do
+        assert_enqueued_with(job: Products::FetchJob) do
+          post products_url, params: { product: { url: "https://www.amazon.com.mx/Silla/dp/B0POST01?tag=aff" } }
+        end
       end
     end
 
@@ -68,13 +64,29 @@ class ProductsTest < ActionDispatch::IntegrationTest
     assert_match(/already/, inertia.props[:errors][:source_url].join(" "))
   end
 
-  test "POST /products with failed scrape saves nothing and renders errors" do
-    assert_no_difference [ "Product.count", "PriceObservation.count" ] do
-      post products_url, params: { product: { url: "https://www.amazon.com.mx/dp/B0FAIL" } }
+  # The URL validates, so the product is saved and the read is deferred to
+  # Products::FetchJob, which records the failure (see
+  # test/jobs/products/fetch_job_test.rb). Nothing is scraped in the request.
+  test "POST /products with a URL that cannot be read still saves and enqueues the read" do
+    assert_difference "Product.count", 1 do
+      assert_enqueued_with(job: Products::FetchJob) do
+        post products_url, params: { product: { url: "https://www.amazon.com.mx/dp/B0FAIL" } }
+      end
     end
 
-    assert_response :unprocessable_content
-    assert_match(/scrape/i, inertia.props[:errors][:base].join(" "))
+    assert_response :see_other
+    assert_redirected_to products_url
+  end
+
+  test "GET /products marks a just-added product pending until its first read" do
+    post products_url, params: { product: { url: "https://www.amazon.com.mx/dp/B0PEND01" } }
+
+    get products_url
+
+    row = inertia.props[:products].find { |item| item[:source_url] == "https://www.amazon.com.mx/dp/B0PEND01" }
+    assert row[:pending]
+    assert_nil row[:price_cents]
+    assert_equal "B0PEND01", row[:title]
   end
 
   test "POST /products with valid target saves and shows target" do

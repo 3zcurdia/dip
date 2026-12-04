@@ -29,6 +29,16 @@ class Prices::RecheckTest < ActiveSupport::TestCase
     assert product.last_checked_at.present?
   end
 
+  test "refreshes title and image from the page" do
+    product = Product.create!(title: "B0TITLE01", source_url: "https://www.amazon.com.mx/dp/B0TITLE01")
+
+    Prices::Recheck.call(product: product)
+
+    product.reload
+    assert_equal "La silla gamer", product.title
+    assert_equal "https://m.media-amazon.com/images/I/example1.jpg", product.image_url
+  end
+
   test "records failure and appends nothing when scrape returns nil" do
     product = Product.create!(title: "Molino de cafe", source_url: "https://www.amazon.com.mx/dp/B0FAIL10")
 
