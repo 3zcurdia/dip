@@ -52,6 +52,7 @@
       <% end %>
     </p>
   <% else %>
+    <%= render "products/price_chart", product: @product, observations: @observations %>
     <ol id="price-history" class="flex flex-col gap-2">
       <% @observations.each do |observation| %>
         <li class="flex items-center justify-between rounded-lg border border-ink/10 bg-surface px-4 py-2">

@@ -1,0 +1,44 @@
+<%# locals: (product:, observations:) %>
+<% if observations.any? %>
+  <% target_cents = product.target_price_cents || product.alerts.maximum(:target_cents) %>
+  <% currency = observations.last.currency.presence || product.target_currency %>
+  <% chart = price_chart(observations: observations, target_cents: target_cents, currency: currency, target_currency: product.target_currency) %>
+
+  <figure id="price-chart" class="w-full">
+    <svg viewBox="0 0 <%= chart[:width] %> <%= chart[:height] %>" class="h-auto w-full" role="img" aria-label="<%= chart[:aria_label] %>">
+      <title><%= chart[:aria_label] %></title>
+
+      <%# Horizontal grid with money labels %>
+      <% chart[:y_ticks].each do |tick| %>
+        <line x1="<%= chart[:plot_left] %>" y1="<%= tick[:y] %>" x2="<%= chart[:plot_right] %>" y2="<%= tick[:y] %>" class="stroke-ink/10" />
+        <text x="<%= chart[:plot_left] - 10 %>" y="<%= tick[:y] + 4 %>" text-anchor="end" class="fill-ink/70" font-size="11"><%= tick[:label] %></text>
+      <% end %>
+
+      <%# X axis with time ticks %>
+      <line x1="<%= chart[:plot_left] %>" y1="<%= chart[:plot_bottom] %>" x2="<%= chart[:plot_right] %>" y2="<%= chart[:plot_bottom] %>" class="stroke-ink/30" />
+      <% chart[:x_ticks].each do |tick| %>
+        <text x="<%= tick[:x] %>" y="<%= tick[:y] %>" text-anchor="<%= tick[:anchor] %>" class="fill-ink/70" font-size="11"><%= tick[:label] %></text>
+      <% end %>
+
+      <%# Target price line, labeled at its right end %>
+      <% if chart[:target] %>
+        <line x1="<%= chart[:plot_left] %>" y1="<%= chart[:target][:y] %>" x2="<%= chart[:plot_right] %>" y2="<%= chart[:target][:y] %>"
+              class="stroke-danger" stroke-width="1.5" stroke-dasharray="6 4" />
+        <text x="<%= chart[:plot_right] %>" y="<%= chart[:target][:y] <= chart[:plot_top] + 12 ? chart[:target][:y] + 14 : chart[:target][:y] - 6 %>"
+              text-anchor="end" class="fill-danger" font-size="11" font-weight="700"><%= chart[:target][:label] %></text>
+      <% end %>
+
+      <%# Price line and one labeled dot per reading %>
+      <polyline points="<%= chart[:polyline] %>" fill="none" class="stroke-accent" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+      <% chart[:points].each do |point| %>
+        <g>
+          <% if point[:hit] %>
+            <circle cx="<%= point[:x] %>" cy="<%= point[:y] %>" r="7.5" fill="none" class="stroke-danger" stroke-width="2" />
+          <% end %>
+          <circle cx="<%= point[:x] %>" cy="<%= point[:y] %>" r="4" class="fill-accent" />
+          <title><%= point[:title] %></title>
+        </g>
+      <% end %>
+    </svg>
+  </figure>
+<% end %>

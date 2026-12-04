@@ -44,6 +44,79 @@ class ProductsShowTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "GET /products/:id renders the price chart with a dot per reading" do
+    get product_url(@watch)
+
+    assert_response :success
+    assert_select "#price-chart svg[role=img]"
+    assert_select "#price-chart polyline", 1
+    assert_equal [ "$3,499.00 — 2026-11-25 09:00:00 UTC", "$3,299.00 — 2026-11-25 10:00:00 UTC" ],
+      css_select("#price-chart g title").map(&:text)
+
+    svg = css_select("#price-chart svg").first
+    assert_match(/Price over time from \$3,499\.00 at 2026-11-25 09:00:00 UTC to \$3,299\.00 at 2026-11-25 10:00:00 UTC\./,
+      svg["aria-label"])
+    assert_no_match(/Target price/, svg["aria-label"])
+    # No target on this product, so no target line.
+    assert_select "#price-chart line[stroke-dasharray]", 0
+    # Money labels on the y axis.
+    assert_select "#price-chart text", /\$3,400\.00/
+  end
+
+  test "GET /products/:id draws the target line for a product with a target" do
+    target = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0TARGET01")
+
+    get product_url(target)
+
+    assert_response :success
+    assert_select "#price-chart line[stroke-dasharray=?]", "6 4"
+    assert_select "#price-chart text", "Target $3,000.00"
+
+    svg = css_select("#price-chart svg").first
+    assert_match(/Target price \$3,000\.00\./, svg["aria-label"])
+  end
+
+  test "GET /products/:id draws the target line from an alert after the target was cleared" do
+    target = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0TARGET01")
+    target.update!(target_price_cents: nil)
+
+    get product_url(target)
+
+    assert_response :success
+    assert_select "#price-chart line[stroke-dasharray=?]", "6 4"
+    assert_select "#price-chart text", "Target $3,000.00"
+  end
+
+  test "GET /products/:id marks readings at or below the target" do
+    target = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0TARGET01")
+    target.price_observations.create!(price_cents: 280_000, currency: "MXN", observed_at: Time.utc(2026, 11, 25, 11))
+
+    get product_url(target)
+
+    assert_response :success
+    assert_select "#price-chart circle.stroke-danger", 1
+  end
+
+  test "GET /products/:id shows the chart without a target line when no target is set" do
+    product = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0NOTARGET1")
+
+    get product_url(product)
+
+    assert_response :success
+    assert_select "#price-chart svg[role=img]"
+    assert_select "#price-chart line[stroke-dasharray]", 0
+  end
+
+  test "GET /products/:id omits the chart while there are no readings" do
+    product = Product.create!(title: "Sin lecturas", source_url: "https://www.amazon.com.mx/dp/B0EMPTY01")
+
+    get product_url(product)
+
+    assert_response :success
+    assert_select "#price-chart", 0
+    assert_select "#price-history", 0
+  end
+
   test "GET /products/:id/edit renders the target form" do
     product = Product.find_by!(source_url: "https://www.amazon.com.mx/dp/B0TARGET01")
 
