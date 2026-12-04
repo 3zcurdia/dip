@@ -35,8 +35,9 @@ so "is this actually cheap" is a guess.
 ### 1.4 Acceptance criteria
 
 1. Given the tracked list, when a valid amazon.com.mx product URL is submitted,
-   then the product appears with its title, image and current price scraped
-   from the page. [AC1]
+   then the product appears at once and, once its background first read
+   finishes, carries its title, image and current price scraped from the page.
+   [AC1]
 2. Given a tracked product with exactly one observation, when the list is
    viewed, then the current price and a change of `$0.00` (`0%`) in neutral
    style are shown for that product. [AC2]
@@ -47,9 +48,11 @@ so "is this actually cheap" is a guess.
 4. Given a tracked product, when the same normalized product URL is submitted
    again, then nothing is saved and an inline error reports the duplicate.
    [AC4]
-5. Given the add form, when the first scrape fails (unreachable page or
-   changed markup), then nothing is saved and an inline error reports the
-   scrape failed. [AC5]
+5. Given the add form, when the first read of the page fails (unreachable page
+   or changed markup), then the submit is not blocked and not rejected: the
+   product stays saved with its placeholder title, the list shows a
+   "Couldn't read this page yet" note instead of a price, and the next
+   scheduled check retries it. [AC5]
 
 ### 1.5 Out of scope
 
@@ -66,12 +69,13 @@ so "is this actually cheap" is a guess.
 
 | # | Question | Answer |
 | --- | --- | --- |
-| Q1 | When the immediate first scrape fails at add time (unreachable page or changed markup), what should happen? Outline leaves this open. | Reject with error (Recommended): No Product or observation saved; form re-renders with inline error and URL preserved. |
+| Q1 | When the immediate first scrape fails at add time (unreachable page or changed markup), what should happen? Outline leaves this open. | Reject with error (Recommended): No Product or observation saved; form re-renders with inline error and URL preserved. **Superseded by Q6 (D6, 2026-12-04).** |
 | Q2 | What counts as an acceptable product URL, and how are duplicates handled? Outline flags path shapes and dedupe as open. | Strict dp/gp + dedupe (Recommended): Accept any https amazon.com.mx URL containing /dp/ or /gp/; normalize and reject duplicates on normalized URL with inline error. |
 | Q3 | When a product has exactly one observation (just added), what does 'change since added' show in the list? | Zero change (Recommended): Show current price and change badge as $0.00 / 0% with neutral style until a second observation exists. |
 | Q4 | Keep the outline's 2 stories (add by URL with immediate scrape; see list with current price + change since added), or prune/add? | Keep both (Recommended). |
-| Q5 | Accept these observable AC? AC1 valid URL→product with title/image/price; AC2 list shows current price + $0.00 change for new; AC3 non-amazon.com.mx or bad path→inline error, nothing saved; AC4 duplicate normalized URL→inline error; AC5 scrape failure→inline error, nothing saved. | Accept 5 AC (Recommended). |
-| Gate | Product summary — Problem: manual re-checking of amazon.com.mx pages costs time; Dip pastes URL→immediate nojx scrape→listed with price. Roles: User/visitor/outsider all full access, no accounts. Stories: the 2 outline stories kept. AC: 5 criteria accepted (AC1-AC5 above). Out of scope: 002 history/schedule, 003 targets/alerts (no target field in 001), 004 edit/pause/remove, non-mx shops, conversion, bulk/API. Correct? | Confirmed, proceed (Recommended). |
+| Q5 | Accept these observable AC? AC1 valid URL→product with title/image/price; AC2 list shows current price + $0.00 change for new; AC3 non-amazon.com.mx or bad path→inline error, nothing saved; AC4 duplicate normalized URL→inline error; AC5 scrape failure→inline error, nothing saved. | Accept 5 AC (Recommended). AC1 and AC5 reworded by Q6. |
+| Q6 | The first scrape holds the POST open ~9s in production (request log 2026-12-04, `POST /products` 9135ms of which 20.8ms is ActiveRecord). Keep it inline or move it out of the request? | Deferred read (Recommended): `Products::Create` validates, saves the product with the `/dp/` segment as a placeholder title and enqueues `Products::FetchJob`; the redirect returns in milliseconds and the list shows a pending row until the read lands. A failed read keeps the product, records `last_scrape_error` for the list, and the hourly sweep retries — accepted 2026-12-04 (D6). |
+| Gate | Product summary — Problem: manual re-checking of amazon.com.mx pages costs time; Dip pastes URL→immediate nojx scrape→listed with price. Roles: User/visitor/outsider all full access, no accounts. Stories: the 2 outline stories kept. AC: 5 criteria accepted (AC1-AC5 above). Out of scope: 002 history/schedule, 003 targets/alerts (no target field in 001), 004 edit/pause/remove, non-mx shops, conversion, bulk/API. Correct? | Confirmed, proceed (Recommended). First read later deferred out of the request — Q6, D6. |
 
 Outline answers kept unchanged: intent (paste URL → immediate scrape → list),
 roles (User / unauthenticated visitor / outsider, no member-owner split),
@@ -80,6 +84,10 @@ out-of-scope list (kept, with 001 carrying no target field per 003 notes).
 Corrected and expanded: single-observation display fixed to `$0.00` zero
 change, URL acceptance fixed to strict `/dp/` or `/gp/` plus normalized
 dedupe, first-scrape failure fixed to reject-with-error and save nothing.
+The last of those three is superseded for the first read by Q6 and D6
+(2026-12-04): the scrape no longer runs inside the POST, and a failed first
+read keeps the product and records the failure instead of rejecting the
+submit.
 
 ---
 
@@ -106,7 +114,9 @@ normalize → scrape → create `Product` plus first `PriceObservation`;
 call. Chosen: A, because `architecture.md §4` assigns multi-source
 orchestration spanning several models and an external source to
 `app/services/`, and `architecture.md §5.5` pulls complexity downward out
-of callers. Records E1.
+of callers. Records E1. Since D6 (2026-12-04) only the normalize → validate
+→ save half lives here; the scrape half runs in `Products::FetchJob`
+(§2.4).
 
 **URL storage.** Option A: single `products.source_url` stored normalized
 (downcased host, stripped tracking query, canonical `/dp/XXXX` path) with
@@ -188,6 +198,11 @@ Product#price_change_cents -> Integer
 ```
 
 ```
+Product#pending? -> Boolean
+  True when last_checked_at is nil and no price observation exists — the state between Products::Create and the first Products::FetchJob run (D6). False for a product that holds a reading or whose check has been recorded, including a failed one. Raises nothing.
+```
+
+```
 PriceObservation (new)
   product_id : integer, not null, foreign key
   price_cents : integer, not null
@@ -243,16 +258,28 @@ app/services/nojx/client.rb
 
 ```
 app/services/products/create.rb
-  Products::Create.call(url:) -> Product
-    Assigns url to Product; the model's normalizes declaration canonicalizes source_url before validation. Validates shape, runs Nojx::Client with config/nojx/amazon_mx_product.json, normalizes price text to cents plus MXN, creates Product plus first PriceObservation in one transaction. On any failure returns an unpersisted Product with errors on :base or :source_url and saves nothing (Q1, AC3-AC5). Retried safely: duplicate retry hits the unique index and returns the duplicate error instead of a second row. Returns nil never; raises only on programmer error (missing spec file).
+  Products::Create.call(url:, target_text: nil) -> Product
+    Assigns url to Product; the model's normalizes declaration canonicalizes source_url before validation, and assigns the /dp/ or /gp/ segment of that URL as a placeholder title. Validates shape and target. On invalid input returns an unpersisted Product with errors on :source_url or :target_text and saves nothing (AC3, AC4). On valid input saves the Product and enqueues Products::FetchJob with the product id, then returns the persisted Product — no scrape runs in this call, so the POST never waits on amazon.com.mx (D6, Q6). Retried safely: duplicate retry hits the unique index and returns the duplicate error instead of a second row. Returns nil never; raises only on programmer error.
+```
+
+```
+app/jobs/products/fetch_job.rb (new by D6)
+  Products::FetchJob#perform(product_id) -> void
+    Product.find_by(id:) and return unless found (the product may have been removed while queued), then Prices::Recheck.call(product:) — which stores the real title and image over the placeholder, appends the first PriceObservation and records the check, or records last_scrape_failed_at plus last_scrape_error for the sweep to retry. Returns void. Idempotent: a second run appends at most one more observation. Raises nothing on scrape failure; raises only on programmer error (missing spec file). No schedule — enqueued by Products::Create only, so config/recurring.yml is untouched.
+```
+
+```
+Products::Create placeholder title (exact rule)
+  The /dp/<id> or /gp/<id> segment of the normalized source_url (for example B0DJ1QC42R), assigned so the title presence validation passes and the row names itself while unread. Prices::Recheck replaces it with the scraped title on the first successful read.
 ```
 
 ```
 Products::Create price normalization (exact rule)
-  Expects price text like $1,234.56 or MX$1,234.56. Strips currency words and symbols and whitespace, removes thousands commas, requires digits with an optional two-digit decimal fraction, converts to integer cents (pesos * 100 + centavos). Currency is always MXN. Anything else is unparseable and becomes a scrape failure with nothing saved.
+  Expects price text like $1,234.56 or MX$1,234.56. Strips currency words and symbols and whitespace, removes thousands commas, requires digits with an optional two-digit decimal fraction, converts to integer cents (pesos * 100 + centavos). Currency is always MXN. Anything else is unparseable and becomes a scrape failure. Since 002 the rule lives in Prices::ParsePrice and is applied by Prices::Recheck inside the read job; Products::Create itself no longer parses a price (D6).
 ```
 
-No jobs in 001. No schedule change. `config/recurring.yml` untouched.
+No schedule change. `config/recurring.yml` untouched: the first read rides
+the queue, and `Prices::CheckJob` remains the only scheduled unit.
 
 ### 2.5 Routes
 
@@ -261,7 +288,7 @@ config/routes.rb   GET /products
   Renders products/index. No authorization. Success: 200 with Inertia payload. Failure: none.
 
 config/routes.rb   POST /products
-  Creates via Products::Create. No authorization. Success: redirect to /products with status 303 see_other. Failure: renders products/index with errors hash and preserved URL with status 422 unprocessable_content, saves nothing.
+  Creates via Products::Create. No authorization. Success: the product is saved with a placeholder title, Products::FetchJob is enqueued and the response redirects to /products with status 303 see_other (D6). Failure: an invalid url or target renders products/index with errors hash and preserved URL with status 422 unprocessable_content and saves nothing. A page that later proves unreadable is not an HTTP failure — it is recorded on the product by the job.
 ```
 
 Existing `GET /` (`home#index`) and `GET /up` unchanged. No
@@ -280,20 +307,21 @@ is the network.
 
 ```
 ProductsController   GET /products
-  load: Product.ordered includes(:price_observations) -> authorize: none -> success: render inertia: products/index, props { products: [{ id, title, image_url, source_url, price_cents, currency, change_cents, observations_count }] } / failure: none (empty list renders empty state, not an error)
+  load: Product.ordered includes(:price_observations) -> authorize: none -> success: render inertia: products/index, props { products: [{ id, title, image_url, source_url, status, pending, price_cents, currency, change_cents, observations_count, target_price_cents, target_currency, last_scrape_error, has_unread_alert }] } / failure: none (empty list renders empty state, not an error)
 ```
 
 ```
 ProductsController   POST /products
-  load: none -> authorize: none -> success: redirect to /products, status: :see_other / failure: render inertia: products/index with products plus errors hash, status: :unprocessable_content
+  load: none -> authorize: none -> success: Products::Create saves the product and enqueues Products::FetchJob, then redirect to /products, status: :see_other / failure (invalid url or target only): render inertia: products/index with products plus errors hash, status: :unprocessable_content
 ```
 
 Controller file: `app/controllers/products_controller.rb` inheriting
 `InertiaController`. Strong parameters: `params.require(:product).permit(:url)`
-where the form posts `{ product: { url: "..." } }`. Never the raw hash.
-Decisions (normalization, scraping, cents math) live in `Product` and
-`Products::Create`; the controller only calls the service and branches on
-`product.persisted?`.
+where the form posts `{ product: { url: "..." } }` (plus `:target_text` since
+003). Never the raw hash. Decisions (normalization, validation, the pending
+flag) live in `Product` and `Products::Create`; the controller only calls the
+service and branches on `product.persisted?`. Scraping lives outside the
+request entirely — `Products::FetchJob` → `Prices::Recheck` (D6).
 
 ### 2.8 Views and components
 
@@ -304,7 +332,7 @@ app/frontend/entrypoints/inertia.jsx (modified)
 
 ```
 app/frontend/pages/products/index.jsx (new)
-  Component name products/index. Default export function ProductsIndex({ products, errors }). Structure: main with h1 tracked products, add form (labelled url input plus submit, useForm, errors.source_url plus errors.base rendered inline), list of product cards (img alt set to product title when image_url present else styled empty block, title, current price formatted MXN, change badge $0.00 neutral when observations_count < 2, source link to amazon URL). States: empty (products is [] shows explicit empty copy), error (inline field errors, no navigation), loading (submit disabled while processing), success (list rows). Styling uses token classes text-ink, bg-surface, bg-accent, text-danger only; no hex literals. Every input has a label; product images carry alt set to the title; contrast meets WCAG AA.
+  Component name products/index. Default export function ProductsIndex({ products, errors }). Structure: main with h1 tracked products, add form (labelled url input plus submit, useForm, errors.source_url plus errors.base rendered inline), list of product cards (img alt set to product title when image_url present else styled empty block, title, current price formatted MXN, change badge $0.00 neutral when observations_count < 2, source link to amazon URL). States: empty (products is [] shows explicit empty copy), error (inline field errors, no navigation), loading (submit disabled while processing), pending (D6: product.pending renders "Reading first price…" in place of the price and hides the change badge until the background read lands), unread-failure (D6: price_cents null with last_scrape_error renders "Couldn't read this page yet — Dip retries it on every scheduled check."), success (list rows). Styling uses token classes text-ink, bg-surface, bg-accent, text-danger only; no hex literals. Every input has a label; product images carry alt set to the title; contrast meets WCAG AA.
 ```
 
 No shared primitives in `app/frontend/components/`: markup repeats nowhere
@@ -325,7 +353,7 @@ run on the server. Apart from this form, None.
 ```
 nojx (npm package nojx, Puppeteer-based, invoked as node_modules/.bin/nojx)
   contract: nojx <url> --scrape-file config/nojx/amazon_mx_product.json prints one JSON object to stdout and suppresses HTML, where the spec is { title: { css: #productTitle, type: value, value: text }, price: { css: .a-price .a-offscreen, type: value, value: text }, image: { css: #landingImage, type: value, value: attr:src } }; missing single values come back null. Expected price text looks like $1,234.56 or MX$1,234.56 and is normalized per §2.4 to integer cents plus MXN.
-  failures: non-zero exit, Error: on stderr, unparseable stdout, null title or null price, or unparseable price text each become a user-facing inline scrape error with nothing saved (AC5); a captcha or robot-check page yields no price and is therefore a failed check, never a recorded price. Amazon markup changes surface as null price (failure), never as a silently wrong price.
+  failures: non-zero exit, Error: on stderr, unparseable stdout, null title or null price, or unparseable price text each become a failed read: recorded on the product as last_scrape_failed_at plus last_scrape_error and shown as the list's "Couldn't read this page yet" note, with the last known price (if any) kept — never an inline add-form error since D6 (AC5); a captcha or robot-check page yields no price and is therefore a failed check, never a recorded price. Amazon markup changes surface as null price (failure), never as a silently wrong price.
   owned by: app/services/nojx/client.rb
   runtime: Puppeteer browser via PUPPETEER_CACHE_DIR=/opt/puppeteer-cache in Docker (000 §2.10); unchanged here.
 ```
@@ -393,6 +421,8 @@ test/models/product_test.rb
   test "source_url uniqueness rejects normalized duplicates"   [AC4]
   test "price_change_cents is zero with one observation"   [AC2]
   test "current_price_cents follows latest observation"   [AC1]
+  test "pending? is true only while the product has no reading and no recorded check"   [AC1, AC5]
+  test "pending? is false once a failed check is recorded"   [AC5]
 
 test/services/nojx/client_test.rb
   test "returns parsed hash for a successful scrape"   [AC1]
@@ -400,27 +430,35 @@ test/services/nojx/client_test.rb
   test "returns nil when stdout is not JSON"   [AC5]
 
 test/services/products/create_test.rb
-  test "creates product plus first observation on valid scrape"   [AC1]
-  test "saves nothing and errors on scrape failure"   [AC5]
+  test "saves the product with a placeholder title and enqueues its first read"   [AC1]
   test "saves nothing and errors on duplicate URL"   [AC4]
   test "saves nothing and errors on malformed URL"   [AC3]
   test "saves nothing and errors on non amazon mx URL"   [AC3]
 
+test/jobs/products/fetch_job_test.rb   (new by D6)
+  test "replaces the placeholder with the scraped title, image and first observation"   [AC1]
+  test "records the failure and keeps the product when the page cannot be read"   [AC5]
+  test "records the failure when the page yields no readable price"   [AC5]
+  test "does nothing when the product was removed while queued"   [AC5]
+
 test/integration/products_test.rb
   test "GET /products renders products/index with products prop"   [AC1]
   test "GET /products shows zero change for single observation products"   [AC2]
-  test "POST /products with valid URL creates and redirects see_other"   [AC1]
+  test "POST /products with valid URL saves the product and enqueues its first read"   [AC1]
   test "POST /products with bad URL renders errors unprocessable_content"   [AC3]
   test "POST /products with duplicate URL renders errors unprocessable_content"   [AC4]
-  test "POST /products with failed scrape saves nothing and renders errors"   [AC5]
+  test "POST /products with a URL that cannot be read still saves and enqueues the read"   [AC5]
+  test "GET /products marks a just-added product pending until its first read"   [AC1, AC5]
 ```
 
-The fake `nojx` executable used by the client and integration tests lives
-at `test/support/bin/fake_nojx` (a checked-in executable shell script
-printing canned JSON or exiting 1 per argv fixture) and is passed as
-`bin:` in tests only; production default stays
-`node_modules/.bin/nojx`. This is the `architecture.md §7` stubbing
-pattern 001 introduces.
+The fake `nojx` executable used by the client, recheck and fetch-job tests
+lives at `test/support/bin/fake_nojx` (a checked-in executable shell script
+printing canned JSON or exiting 1 per argv fixture) and is passed as `bin:`
+in tests only; production default stays `node_modules/.bin/nojx`. This is
+the `architecture.md §7` stubbing pattern 001 introduces. Since D6 no test
+scrapes through `Products::Create`: the create and integration tests set
+`Nojx::Client.default_bin` no longer at all, and the job tests own the fake
+binary.
 
 ---
 
@@ -497,6 +535,20 @@ Verify commands come from `architecture.md §2`.
   `Nojx::Client` built (plus `Products::Create` added) with real paths, §7
   records the fake-binary stubbing pattern
 
+Re-verified 2026-12-04 after D6 — the ticks and counts above are the
+original build's and stay as written. `bin/ci` exits zero (89 tests, 449
+assertions, 0 failures, rubocop, both audits, brakeman, browser smoke, seed
+replant). AC1 is then covered by create "saves the product with a
+placeholder title and enqueues its first read", fetch_job "replaces the
+placeholder with the scraped title, image and first observation" and
+integration "POST /products with valid URL saves the product and enqueues
+its first read"; AC5 by fetch_job "records the failure and keeps the
+product when the page cannot be read", "records the failure when the page
+yields no readable price", "does nothing when the product was removed while
+queued" and integration "POST /products with a URL that cannot be read
+still saves and enqueues the read" plus "GET /products marks a just-added
+product pending until its first read".
+
 ---
 
 ## 7. Deviations
@@ -513,6 +565,7 @@ planner. Write "None — executed verbatim" if empty.
 | D3 | §6 authorization grep (line 465) | `grep -rn "current_user\|Current\.\|..." app/controllers/ app/models/` returns nothing | It returned the 000 scaffold's commented `Current.user` example at `app/controllers/inertia_controller.rb:4`, a file §2.1 lists as read-only. Removed that one comment line (no logic; the `inertia_share` guidance comment stays); the grep now returns nothing. |
 | D4 | §2.4 price rule (line 249) vs §2.2 (line 193) | "$1,234.56" → 123456 by the exact rule; nothing says what `$0.00` (→ 0) does, while `PriceObservation` requires `greater_than: 0` and `Products::Create` "raises only on programmer error" | `price_cents <= 0` joins the scrape-failure branch in `Products::Create` — a zero price is reported as a failed scrape with nothing saved, never an exception. |
 | D5 | §2.2 and §2.4 | `Products::Create` calls `Product.normalize_url` before validation. | `Product` declares Rails `normalizes :source_url` using `Product.normalize_url`; the service assigns the submitted URL and lets the model normalize it on assignment and before validation. Requested by the user after the feature build (2026-11-26). |
+| D6 | §1.4 AC1 plus AC5, §1.6 Q1, §2.4, §2.5, §2.7, §2.8, §2.10, §4 | The add flow scrapes inside the POST: `Products::Create` runs `Nojx::Client`, creates the product plus its first observation in one transaction, and a failed first scrape saves nothing and renders an inline error (Q1). | The scrape moved out of the request: `Products::Create` validates, saves the product with the `/dp/` segment as a placeholder title and enqueues `Products::FetchJob` (`perform(product_id)`, `find_by` then `return unless`, per `architecture.md` §4); the job runs `Prices::Recheck`, which now also refreshes title and image over the placeholder. AC1 became "appears at once, carries title/image/price after the background read", AC5 became "a failed read keeps the product, records `last_scrape_error` for the list note, and the sweep retries". Added `Product#pending?`, the list's "Reading first price…" and "Couldn't read this page yet" states, and `pending`/`last_scrape_error` props. Requested by the user after a production POST took 9135ms (2026-12-04). |
 
 ---
 
@@ -609,6 +662,34 @@ D5
     the normalizer so validation reports it without raising.
   Follow-up: none — model coverage exercises assignment, before-validation
     normalization, normalized uniqueness, and malformed service input.
+```
+
+```
+D6
+  Cause: user-decision
+  Evidence: production request log 2026-12-04 — `POST /products` completed
+    303 in 9135ms of which ActiveRecord was 20.8ms, i.e. the whole wait was
+    the in-request `Nojx::Client` subprocess; the plan (§2.4) put that
+    subprocess inside `Products::Create` and AC5 made it a precondition of
+    saving anything.
+  Why the plan missed it: it optimized for "no product without a verified
+    page" and never priced the user's wait — a Puppeteer launch plus an
+    amazon.com.mx round trip is seconds, not milliseconds, and it sat inside
+    the request that renders the redirect.
+  Fix applied: `Products::Create` validates and saves only (placeholder
+    title = the `/dp/` segment) and enqueues `Products::FetchJob`, which
+    takes `product_id`, `find_by`s then `return unless` (architecture §4 job
+    rule; also makes a delete-while-queued a no-op instead of a
+    DeserializationError) and calls `Prices::Recheck` — that service now
+    refreshes `title` and `image_url` from the page, so the placeholder is
+    replaced by the first successful read and re-scrapes keep it current.
+    `Product#pending?` (`last_checked_at.nil? && price_observations.empty?`)
+    drives the list's pending row; a failed first read is recorded by
+    `record_failure!` exactly like any later failed check, so the hourly
+    sweep retries it. No migration, no new queue, no schedule change.
+  Follow-up: none — 001 §1.4, §1.6 Q6, §2.2, §2.4, §2.5, §2.7, §2.8, §2.10
+    and §4 updated in the same change; `002-price-checks.md` §2.4,
+    `003-target-alerts.md` §2.4 and `architecture.md` §3 corrected with it.
 ```
 
 Set `Status: done` only after §7 and §8 are filled and every §6 box is ticked.

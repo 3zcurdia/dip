@@ -193,9 +193,9 @@ app/services/prices/parse_price.rb (existing from 002; reused unchanged)
 ```
 
 ```
-app/services/products/create.rb (existing from 001; extended by 003)
+app/services/products/create.rb (existing from 001; extended by 003; deferred read since 001 D6)
   Products::Create.call(url:, target_text: nil) -> Product
-    Normalizes url via Product.normalize_url, assigns target via Product#target_text= when target_text is present, runs Nojx::Client with config/nojx/amazon_mx_product.json, creates Product plus first PriceObservation in one transaction. On any scrape, parse, validation, or target failure returns an unpersisted Product with errors on :base, :source_url, or :target_text and saves nothing (AC5 target path behaves like AC3 through AC5 in 001). Retried safely: duplicate retry hits the unique index and returns the duplicate error instead of a second row. Returns nil never; raises only on programmer error (missing spec file).
+    Normalizes url via Product.normalize_url, assigns target via Product#target_text= when target_text is present, and assigns the /dp/ or /gp/ segment as a placeholder title. Runs no scrape: on invalid url or target it returns an unpersisted Product with errors on :source_url or :target_text and saves nothing (AC7 target path behaves like AC3 in 001); on valid input it saves the Product, enqueues Products::FetchJob and returns the persisted Product, so the first observation, title and image arrive from Prices::Recheck in the background (001 D6, 2026-12-04). Retried safely: duplicate retry hits the unique index and returns the duplicate error instead of a second row. Returns nil never; raises only on programmer error.
 ```
 
 ```
@@ -247,7 +247,7 @@ ProductsController   GET /products (existing from 001; extended by 003)
 
 ```
 ProductsController   GET /products/:id (existing from 002; extended by 003)
-  load: Product.includes(:price_observations, :alerts).find(params[:id]) -> authorize: none -> success: render inertia: products/show, props { product: { id, title, image_url, source_url, status, price_cents, currency, change_cents, observations_count, last_checked_at, last_scrape_failed_at, last_scrape_error, target_price_cents, target_currency, has_unread_alert }, observations: [{ price_cents, currency, observed_at }] } / failure: 404 when not found
+  load: Product.includes(:price_observations, :alerts).find(params[:id]) -> authorize: none -> success: render inertia: products/show, props { product: { id, title, image_url, source_url, status, pending, price_cents, currency, change_cents, observations_count, last_checked_at, last_scrape_failed_at, last_scrape_error, target_price_cents, target_currency, has_unread_alert }, observations: [{ price_cents, currency, observed_at }] } / failure: 404 when not found
 ```
 
 ```

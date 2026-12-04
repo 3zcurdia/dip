@@ -153,13 +153,13 @@ app/services/nojx/client.rb (existing from 001; reused unchanged)
 ```
 app/services/prices/parse_price.rb (new)
   Prices::ParsePrice.call(text:) -> Integer | nil
-    Strips currency words and symbols and whitespace, removes thousands commas, requires digits with an optional two-digit decimal fraction, converts to integer cents (pesos * 100 + centavos). Returns nil when text is nil, blank, or unparseable. Raises nothing. Idempotent and side-effect free. This is the exact 001 §2.4 rule extracted so both add-time and re-check scrapes share one implementation (E5); 001's builder-pointed rule moves here verbatim and Products::Create calls it.
+    Strips currency words and symbols and whitespace, removes thousands commas, requires digits with an optional two-digit decimal fraction, converts to integer cents (pesos * 100 + centavos). Returns nil when text is nil, blank, or unparseable. Raises nothing. Idempotent and side-effect free. This is the exact 001 §2.4 rule extracted so every scrape shares one implementation (E5); 001's builder-pointed rule moves here verbatim. Since 001's D6 (2026-12-04) its only caller is `Prices::Recheck` — the add flow no longer parses a price in the request, it defers to the same recheck.
 ```
 
 ```
 app/services/prices/recheck.rb (new)
   Prices::Recheck.call(product:) -> PriceObservation | nil
-    Runs Nojx::Client with config/nojx/amazon_mx_product.json for product.source_url, normalizes the price text via Prices::ParsePrice, creates one PriceObservation (price_cents plus MXN plus observed_at Time.current.utc) and calls product.record_success! on success. On any scrape or parse failure calls product.record_failure! and returns nil with nothing else saved. Skips nothing itself; the caller iterates Product.checkable. Retried safely: each call appends at most one observation and never raises on scrape failure. Raises ArgumentError only when product is nil (programmer error) and Errno::ENOENT only when the spec file is missing (programmer error).
+    Runs Nojx::Client with config/nojx/amazon_mx_product.json for product.source_url, normalizes the price text via Prices::ParsePrice, refreshes product.title and product.image_url from the page when it yields them (this is what replaces the placeholder title a product is created with — 001 D6), creates one PriceObservation (price_cents plus MXN plus observed_at Time.current.utc) and calls product.record_success! on success. On any scrape or parse failure calls product.record_failure! and returns nil with nothing else saved. Skips nothing itself; the caller iterates Product.checkable. Retried safely: each call appends at most one observation and never raises on scrape failure. Raises ArgumentError only when product is nil (programmer error) and Errno::ENOENT only when the spec file is missing (programmer error).
 ```
 
 ```
@@ -168,7 +168,9 @@ app/jobs/prices/check_job.rb (new)
     Loops Product.checkable (ordered by id ascending), calls Prices::Recheck once per product, sleeps 5 seconds between scrapes except after the last product, rescues per-product StandardError into product.record_failure! and continues. Returns void. Retried safely: re-running appends at most one new observation per checkable product and never duplicates failure markers. Raises nothing on scrape failure; raises only on programmer error (missing spec file).
 ```
 
-No other jobs. The sweep is the only scheduled unit.
+No other jobs in 002. The sweep is the only scheduled unit. (001's add flow
+later gained `Products::FetchJob` — 001 D6 — which is enqueued per add, never
+scheduled, so `config/recurring.yml` still holds only `prices_check`.)
 
 ### 2.5 Routes
 

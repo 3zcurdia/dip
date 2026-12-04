@@ -7,7 +7,9 @@ code wins and this file is fixed in the same change.
 
 Written by `init-context` on 2026-11-24 at commit `6cd739e`. Revised the same
 day: no accounts and no sign-in at all, and tracked products are amazon.com.mx
-product pages.
+product pages. Revised 2026-12-04: the add flow's first page read moved out of
+the POST into `Products::FetchJob` (001 D6), so `Products::Create` no longer
+scrapes and `Prices::Recheck` now refreshes title and image.
 
 ---
 
@@ -158,9 +160,11 @@ where a thing lives.
   title, image URL and source URL (normalized by Rails `normalizes`), its
   ordered price observations, its tracking status (`active`/`paused`, with
   the idempotent `pause!`/`resume!` transitions and the `checkable` scope the
-  sweep iterates), its target price (added by 003), and its last-check state
+  sweep iterates), its target price (added by 003), its last-check state
   (`last_checked_at`, `last_scrape_failed_at`, `last_scrape_error`, added by
-  002). Hard delete cascades to observations and alerts.
+  002) and `pending?` — no check recorded and no observation yet, the window
+  between add and the first background read (001 D6). Hard delete cascades to
+  observations and alerts.
   `app/models/product.rb` (built by 001, extended by 002, 003, and 004).
 - `PriceObservation` — one timestamped price reading of a product (integer
   minor units + currency). A product's price history is its ordered
@@ -169,15 +173,24 @@ where a thing lives.
   selector spec, returns parsed JSON or nil; holds no domain logic.
   `app/services/nojx/client.rb` (built by 001).
 - `Products::Create` — add-flow orchestration: assigns the URL for `Product`
-  to normalize and validate, scrapes it once via `Nojx::Client`, and creates
-  the product plus its first observation in one transaction.
-  `app/services/products/create.rb` (built by 001).
+  to normalize and validate, gives it the `/dp/` segment as a placeholder
+  title, saves it and enqueues `Products::FetchJob`; it never scrapes, so
+  the POST does not wait on amazon.com.mx.
+  `app/services/products/create.rb` (built by 001, deferred read by 001 D6).
+- `Products::FetchJob` — the first read of a just-added product: takes a
+  product id, `find_by`s then `return unless`, and calls
+  `Prices::Recheck` — no logic of its own. Enqueued by `Products::Create`,
+  never scheduled.
+  `app/jobs/products/fetch_job.rb` (built by 001 D6, 2026-12-04).
 - `Prices::ParsePrice` — the shared price-text rule: scraped price text →
-  integer cents, or nil when unparseable; used by both the add flow and the
-  re-check. `app/services/prices/parse_price.rb` (built by 002).
-- `Prices::Recheck` — one check of one product: scrape once, then append one
-  `PriceObservation` on success or record the failure on the `Product`.
-  `app/services/prices/recheck.rb` (built by 002).
+  integer cents, or nil when unparseable; used by the re-check that both the
+  sweep and the first read go through. `app/services/prices/parse_price.rb`
+  (built by 002).
+- `Prices::Recheck` — one check of one product: scrape once, refresh the
+  product's title and image from the page (which also replaces the add-flow
+  placeholder), then append one `PriceObservation` on success or record the
+  failure on the `Product`. `app/services/prices/recheck.rb` (built by 002,
+  title/image refresh by 001 D6).
 - `Prices::CheckJob` — the scheduled sweep over `Product.checkable`: one
   recheck per active product, paced between scrapes, recording per-product
   failures without ever aborting the sweep. `app/jobs/prices/check_job.rb`
@@ -308,9 +321,12 @@ against this repo's own files. They override general style advice.
   (introduced by 001, 2026-11-25): `Nojx::Client.call` takes an injectable
   `bin:` keyword whose default is `Nojx::Client.default_bin`; tests point it
   at the fake executable `test/support/bin/fake_nojx` (prints canned JSON or
-  exits 1, keyed off the URL) — client tests pass `bin:` directly, create and
-  integration tests set `Nojx::Client.default_bin` in setup and reset it in
-  teardown. Production keeps `node_modules/.bin/nojx`.
+  exits 1, keyed off the URL) — client tests pass `bin:` directly, while
+  `test/services/prices/recheck_test.rb`, `test/jobs/prices/check_job_test.rb`
+  and `test/jobs/products/fetch_job_test.rb` set `Nojx::Client.default_bin`
+  in setup and reset it in teardown. Since 001 D6 (2026-12-04) the create and
+  integration tests never scrape — the first read runs in a job — so they do
+  not touch the seam at all. Production keeps `node_modules/.bin/nojx`.
 - **Done means:** `bin/ci` exits zero (setup, rubocop, bundler-audit,
   `yarn audit`, brakeman, `bin/rails test`, seed replant) and every acceptance
   criterion in the feature doc is referenced by a passing test.

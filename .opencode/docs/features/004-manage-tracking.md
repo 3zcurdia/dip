@@ -214,7 +214,7 @@ ProductsController   DELETE /products/:id (new in 004)
 
 ```
 ProductsController   GET /products (existing from 001 as extended by 003; behavior kept, badge guaranteed by 004)
-  load: Product.ordered includes(:price_observations, :alerts) -> authorize: none -> success: render inertia: products/index, props { products: [{ id, title, image_url, source_url, status, price_cents, currency, change_cents, observations_count, target_price_cents, target_currency, has_unread_alert }] } / failure: none (empty list renders the empty state, paused products render with status paused plus badge [AC4])
+  load: Product.ordered includes(:price_observations, :alerts) -> authorize: none -> success: render inertia: products/index, props { products: [{ id, title, image_url, source_url, status, pending, price_cents, currency, change_cents, observations_count, target_price_cents, target_currency, last_scrape_error, has_unread_alert }] } / failure: none (empty list renders the empty state, paused products render with status paused plus badge [AC4])
 ```
 
 ```

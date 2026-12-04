@@ -52,11 +52,11 @@ where it is:
 
 | File | Status | Intent |
 | --- | --- | --- |
-| [`000-project-setup.md`](000-project-setup.md) | draft | Scaffold: Vite + Inertia + React frontend on Rails, `nojx` scraping CLI callable, every roadmap dependency installed, one green verify pass |
-| [`001-track-products.md`](001-track-products.md) | outline | Add an amazon.com.mx product by URL with an immediate `nojx` scrape; list tracked products with title, image, current price and change since added |
-| [`002-price-checks.md`](002-price-checks.md) | outline | Recurring scheduled checks re-scrape amazon.com.mx and append timestamped price observations; the product page shows history; failed scrapes are recorded without losing the last price |
-| [`003-target-alerts.md`](003-target-alerts.md) | outline | Set a target price per product; an in-app alert with an unread badge appears when a check reaches it |
-| [`004-manage-tracking.md`](004-manage-tracking.md) | outline | Edit a product's target price, pause or resume tracking, remove a product |
+| [`000-project-setup.md`](000-project-setup.md) | done | Scaffold: Vite + Inertia + React frontend on Rails, `nojx` scraping CLI callable, every roadmap dependency installed, one green verify pass |
+| [`001-track-products.md`](001-track-products.md) | done | Add an amazon.com.mx product by URL — validated and saved at once, with its first `nojx` read running in the background (D6) — and list tracked products with title, image, current price and change since added |
+| [`002-price-checks.md`](002-price-checks.md) | done | Recurring scheduled checks re-scrape amazon.com.mx and append timestamped price observations; the product page shows history; failed scrapes are recorded without losing the last price |
+| [`003-target-alerts.md`](003-target-alerts.md) | building | Set a target price per product; an in-app alert with an unread badge appears when a check reaches it |
+| [`004-manage-tracking.md`](004-manage-tracking.md) | done | Edit a product's target price, pause or resume tracking, remove a product |
 
 Release one ends at `004`: together the five docs complete the one flow from
 the product interview — paste an amazon.com.mx product URL, watch the price

@@ -15,7 +15,7 @@ class Products::FetchJobTest < ActiveSupport::TestCase
     assert product.pending?
 
     assert_difference -> { product.price_observations.count }, 1 do
-      Products::FetchJob.perform_now(product)
+      Products::FetchJob.perform_now(product.id)
     end
 
     product.reload
@@ -33,7 +33,7 @@ class Products::FetchJobTest < ActiveSupport::TestCase
     assert product.persisted?
 
     assert_no_difference -> { product.price_observations.count } do
-      Products::FetchJob.perform_now(product)
+      Products::FetchJob.perform_now(product.id)
     end
 
     product.reload
@@ -48,12 +48,21 @@ class Products::FetchJobTest < ActiveSupport::TestCase
     product = Products::Create.call(url: "https://www.amazon.com.mx/dp/B0BADPRICE01")
 
     assert_no_difference -> { product.price_observations.count } do
-      Products::FetchJob.perform_now(product)
+      Products::FetchJob.perform_now(product.id)
     end
 
     product.reload
     assert product.last_scrape_failed_at.present?
     assert_match(/price/i, product.last_scrape_error)
     refute product.pending?
+  end
+
+  test "does nothing when the product was removed while queued" do
+    product = Products::Create.call(url: "https://www.amazon.com.mx/dp/B0GONE01")
+    product.destroy
+
+    assert_no_difference [ "Product.count", "PriceObservation.count" ] do
+      Products::FetchJob.perform_now(product.id)
+    end
   end
 end

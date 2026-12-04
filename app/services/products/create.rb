@@ -35,7 +35,7 @@ class Products::Create
     return product if product.errors.any?
 
     product.save!
-    Products::FetchJob.perform_later(product)
+    Products::FetchJob.perform_later(product.id)
     product
   rescue ActiveRecord::RecordNotUnique
     product.errors.add(:source_url, "has already been tracked")
