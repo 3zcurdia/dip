@@ -57,6 +57,7 @@ where it is:
 | [`002-price-checks.md`](002-price-checks.md) | done | Recurring scheduled checks re-scrape amazon.com.mx and append timestamped price observations; the product page shows history; failed scrapes are recorded without losing the last price |
 | [`003-target-alerts.md`](003-target-alerts.md) | building | Set a target price per product; an in-app alert with an unread badge appears when a check reaches it |
 | [`004-manage-tracking.md`](004-manage-tracking.md) | done | Edit a product's target price, pause or resume tracking, remove a product |
+| [`005-import-wish-list.md`](005-import-wish-list.md) | done | Paste a public amazon.com.mx wish list URL and a background job turns every unpurchased item — from every page — into a tracked product that is read independently and appears like a hand-added one |
 
 Release one ends at `004`: together the five docs complete the one flow from
 the product interview — paste an amazon.com.mx product URL, watch the price

@@ -9,6 +9,10 @@ class ProductTest < ActiveSupport::TestCase
     assert_equal "https://amazon.com.mx/gp/product/B0MT02", Product.normalize_url(gp)
   end
 
+  test "normalize_url canonicalizes a hostless dp path" do
+    assert_equal "https://www.amazon.com.mx/dp/B0IMPORT1", Product.normalize_url("/dp/B0IMPORT1/?coliid=I1")
+  end
+
   test "source_url is normalized on assignment and before validation" do
     product = Product.new(title: "La silla gamer", source_url: "http://WWW.amazon.com.mx/Silla/dp/B0MT06?tag=aff")
     assert_equal "https://www.amazon.com.mx/dp/B0MT06", product.source_url

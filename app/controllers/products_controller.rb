@@ -34,6 +34,27 @@ class ProductsController < InertiaController
     end
   end
 
+  # Contract: triggers a background import of the submitted wish list URL.
+  # A URL that is not an amazon.com.mx wish list enqueues nothing and
+  # re-renders products/index with the inline error nested under "import"
+  # (so it cannot be mistaken for the add-product form's errors). A valid
+  # URL is normalized and handed to Wishlists::ImportJob, then the request
+  # redirects to the list — each imported product appears as it is read,
+  # exactly like a hand-added one. 404 never happens here (the action takes
+  # no id).
+  def import
+    url = Wishlists::Import.normalize_list_url(import_params[:source_url])
+
+    if url
+      Wishlists::ImportJob.perform_later(url)
+      redirect_to products_path, status: :see_other
+    else
+      render inertia: "products/index",
+        props: { products: products_props, errors: { import: { source_url: [ Wishlists::Import::INVALID_URL_MESSAGE ] } } },
+        status: :unprocessable_content
+    end
+  end
+
   # Contract: sets, changes or clears the target price of one product. The
   # typed target is parsed and validated by the model, so this action only
   # assigns it and branches on the save: a valid target redirects to the
@@ -90,6 +111,10 @@ class ProductsController < InertiaController
 
   def product_params
     params.require(:product).permit(:url, :target_text)
+  end
+
+  def import_params
+    params.require(:import).permit(:source_url)
   end
 
   def products_props

@@ -8,6 +8,7 @@ Rails.application.routes.draw do
   root "home#index"
 
   resources :products, only: [ :index, :show, :create, :update, :destroy ] do
+    post :import, on: :collection
     member do
       patch :pause
       patch :resume

@@ -1,0 +1,14 @@
+{
+  "list_title": { "css": "#profile-list-name", "type": "value", "value": "text" },
+  "items": {
+    "css": "[id^='item_']",
+    "type": "list",
+    "fields": {
+      "title": { "css": "a[id^='itemName_']", "type": "value", "value": "text" },
+      "url": { "css": "a[id^='itemName_']", "type": "value", "value": "attr:href" },
+      "image": { "css": "img", "type": "value", "value": "attr:src" },
+      "price": { "css": "span[id^='itemPrice_'] .a-offscreen", "type": "value", "value": "text" }
+    }
+  },
+  "next_page": { "css": "input[name='showMoreUrl']", "type": "value", "value": "value" }
+}

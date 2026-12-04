@@ -139,4 +139,26 @@ class ProductsTest < ActionDispatch::IntegrationTest
     assert_nil product.reload.target_price_cents
     refute product.target_hit_by?(100)
   end
+
+  test "POST /products/import enqueues the wish list job with the normalized URL and redirects" do
+    assert_enqueued_with(
+      job: Wishlists::ImportJob,
+      args: [ "https://www.amazon.com.mx/hz/wishlist/ls/IMPORTTEST1" ]
+    ) do
+      post import_products_url, params: { import: { source_url: "https://www.amazon.com.mx/hz/wishlist/ls/IMPORTTEST1?share=1" } }
+    end
+
+    assert_response :see_other
+    assert_redirected_to products_url
+  end
+
+  test "POST /products/import with a URL that is not a list renders an error and enqueues nothing" do
+    assert_no_enqueued_jobs do
+      post import_products_url, params: { import: { source_url: "https://www.amazon.com.mx/dp/B0EXAMPLE1" } }
+    end
+
+    assert_response :unprocessable_content
+    assert_equal "products/index", inertia.component
+    assert_match(/amazon\.com\.mx wish list/, inertia.props[:errors][:import][:source_url].join(" "))
+  end
 end

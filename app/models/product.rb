@@ -20,13 +20,17 @@ class Product < ApplicationRecord
 
   # Contract: returns the canonical stored form of an amazon.com.mx product
   # URL — https scheme, downcased host, query and fragment dropped, path
-  # reduced to its /dp/<id> or /gp/<id> segment. Raises ArgumentError only
-  # when raw is nil or blank (programmer error); malformed nonblank input is
-  # returned unchanged so model validation can report it.
+  # reduced to its /dp/<id> or /gp/<id> segment. A hostless input (a path
+  # such as "/dp/<id>/?coliid=...") is given the www.amazon.com.mx host
+  # first. Raises ArgumentError only when raw is nil or blank (programmer
+  # error); malformed nonblank input is returned unchanged so model
+  # validation can report it.
   def self.normalize_url(raw)
     raise ArgumentError, "url is required" if raw.blank?
 
-    uri = URI.parse(raw.strip)
+    candidate = raw.strip
+    candidate = "https://www.amazon.com.mx#{candidate}" if candidate.start_with?("/")
+    uri = URI.parse(candidate)
     path = uri.path.to_s
     canonical = path.match(%r{(/dp/|/gp/(?:product/)?)([^/?#]+)})
     canonical_path = canonical ? "#{canonical[1]}#{canonical[2]}" : path

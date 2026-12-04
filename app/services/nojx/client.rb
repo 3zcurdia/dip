@@ -10,9 +10,10 @@ module Nojx
 
       # Contract: runs the nojx CLI against url using the selector spec at
       # spec_path and returns the parsed JSON Hash. Returns nil when the CLI
-      # exits non-zero, stdout is not JSON, the binary cannot be spawned, or
-      # the spec yields no price. Raises Errno::ENOENT only when spec_path
-      # does not exist (programmer error).
+      # exits non-zero, stdout is not JSON, or the binary cannot be spawned.
+      # Raises Errno::ENOENT only when spec_path does not exist (programmer
+      # error). The hash is returned exactly as scraped: whether a price is
+      # present is each caller's own rule.
       def call(url:, spec_path:, bin: default_bin)
         raise Errno::ENOENT, spec_path unless File.exist?(spec_path)
 
@@ -29,7 +30,6 @@ module Nojx
           return nil # stdout was not JSON
         end
         return nil unless data.is_a?(Hash)
-        return nil if data["price"].blank? # the spec yielded no price
 
         data
       end

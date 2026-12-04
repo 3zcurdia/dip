@@ -9,7 +9,10 @@ Written by `init-context` on 2026-11-24 at commit `6cd739e`. Revised the same
 day: no accounts and no sign-in at all, and tracked products are amazon.com.mx
 product pages. Revised 2026-12-04: the add flow's first page read moved out of
 the POST into `Products::FetchJob` (001 D6), so `Products::Create` no longer
-scrapes and `Prices::Recheck` now refreshes title and image.
+scrapes and `Prices::Recheck` now refreshes title and image. Revised
+2026-12-04: wish-list import added by 005 (`Wishlists::Import`,
+`Wishlists::ImportJob` — no import record) — every imported product rides 001
+D6's deferred first read unchanged.
 
 ---
 
@@ -34,6 +37,7 @@ Current state (what is built):
 | Price history and scheduled checks | built |
 | Target-price alerts (in-app) | building (003 in progress) |
 | Tracking management (edit, pause, remove) | built |
+| Wish-list import (paste a public wish list URL) | built |
 
 Keep this table honest. A row flips to `built` in the same change that builds
 it, never before. This product does not charge money, so the table carries no
@@ -157,7 +161,9 @@ where a thing lives.
   (created by 000).
 - `Dip::Application` — Rails application config, `config/application.rb`.
 - `Product` — one tracked product = one amazon.com.mx product URL; owns its
-  title, image URL and source URL (normalized by Rails `normalizes`), its
+  title, image URL and source URL (normalized by Rails `normalizes`, which
+  also gives a hostless `/dp/...` path — as pasted from a wish list — the
+  `www.amazon.com.mx` host, 005), its
   ordered price observations, its tracking status (`active`/`paused`, with
   the idempotent `pause!`/`resume!` transitions and the `checkable` scope the
   sweep iterates), its target price (added by 003), its last-check state
@@ -170,8 +176,11 @@ where a thing lives.
   minor units + currency). A product's price history is its ordered
   observations. `app/models/price_observation.rb` (built by 001).
 - `Nojx::Client` — thin wrapper over the `nojx` CLI: given a URL and a
-  selector spec, returns parsed JSON or nil; holds no domain logic.
-  `app/services/nojx/client.rb` (built by 001).
+  selector spec, returns the parsed JSON Hash exactly as scraped — or nil
+  when the CLI exits non-zero, stdout is not JSON or the binary cannot be
+  spawned; whether a price is present is each caller's own rule (005); holds
+  no domain logic. `app/services/nojx/client.rb` (built by 001, price rule
+  moved to the callers by 005).
 - `Products::Create` — add-flow orchestration: assigns the URL for `Product`
   to normalize and validate, gives it the `/dp/` segment as a placeholder
   title, saves it and enqueues `Products::FetchJob`; it never scrapes, so
@@ -195,6 +204,17 @@ where a thing lives.
   recheck per active product, paced between scrapes, recording per-product
   failures without ever aborting the sweep. `app/jobs/prices/check_job.rb`
   (built by 002; raises alerts with 003).
+- `Wishlists::Import` — wish-list import: `normalize_list_url` decides what
+  a public amazon.com.mx list URL is (nil otherwise), and `call(url:)` walks
+  every page of the list through `Nojx::Client` and creates each item via
+  `Products::Create`, so every imported product is read independently like a
+  hand-added one. The list page contributes item URLs only; there is no
+  import record, no count and no report. `app/services/wishlists/import.rb`
+  (built by 005, simplified by user decision 2026-12-04).
+- `Wishlists::ImportJob` — runs `Wishlists::Import.call(url:)` for a wish
+  list URL; the URL is the whole payload, so there is no id to find. Safe to
+  run twice; enqueued by the products controller, never scheduled.
+  `app/jobs/wishlists/import_job.rb` (built by 005).
 
 ### Target domain (to be built, name things this way)
 

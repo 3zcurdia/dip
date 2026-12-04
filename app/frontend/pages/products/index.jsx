@@ -30,6 +30,17 @@ export default function ProductsIndex({ products = [], errors = {}, unread_alert
     product: { url: '', target_text: '' },
   })
 
+  // Same nesting rule for the import form: params.require(:import).
+  const {
+    data: importData,
+    setData: setImportData,
+    post: postImport,
+    processing: importing,
+    reset: resetImport,
+  } = useForm({
+    import: { source_url: '' },
+  })
+
   const submit = (e) => {
     e.preventDefault()
     post('/products', {
@@ -39,9 +50,19 @@ export default function ProductsIndex({ products = [], errors = {}, unread_alert
     })
   }
 
+  const submitImport = (e) => {
+    e.preventDefault()
+    postImport('/products/import', {
+      preserveScroll: true,
+      preserveState: true,
+      onSuccess: () => resetImport(),
+    })
+  }
+
   const urlError = errorMessages(errors, 'source_url')
   const targetError = errorMessages(errors, 'target_text')
   const baseError = errorMessages(errors, 'base')
+  const importUrlError = errorMessages(errors?.import, 'source_url')
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -102,6 +123,37 @@ export default function ProductsIndex({ products = [], errors = {}, unread_alert
             className="self-start rounded-md bg-accent px-4 py-2 font-medium text-surface hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 disabled:opacity-50"
           >
             {processing ? 'Adding…' : 'Add product'}
+          </button>
+        </form>
+
+        <form onSubmit={submitImport} className="flex flex-col gap-3">
+          <h2 className="text-xl font-bold text-ink">Import a wish list</h2>
+
+          <label htmlFor="wish-list-url" className="text-sm font-medium text-ink">
+            Public wish list URL
+          </label>
+          <input
+            id="wish-list-url"
+            name="import[source_url]"
+            type="text"
+            value={importData.import.source_url}
+            onChange={(e) => setImportData('import.source_url', e.target.value)}
+            placeholder="https://www.amazon.com.mx/hz/wishlist/ls/..."
+            aria-invalid={importUrlError ? 'true' : undefined}
+            aria-describedby={importUrlError ? 'wish-list-url-error' : undefined}
+            className="rounded-md border border-ink/20 bg-surface px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent"
+          />
+          {importUrlError && (
+            <p id="wish-list-url-error" role="alert" className="text-sm text-danger">
+              {importUrlError}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={importing}
+            className="self-start rounded-md bg-accent px-4 py-2 font-medium text-surface hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 disabled:opacity-50"
+          >
+            {importing ? 'Importing…' : 'Import wish list'}
           </button>
         </form>
 
