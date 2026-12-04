@@ -34,6 +34,10 @@ Rails.application.configure do
   # Don't care if the mailer can't send.
   config.action_mailer.raise_delivery_errors = false
 
+  # No errors database in development: recording would hit the primary DB, which
+  # has no solid_errors table, and that failure would hide the real error.
+  config.solid_errors.enabled = false
+
   # Make template changes take effect immediately.
   config.action_mailer.perform_caching = false
 
