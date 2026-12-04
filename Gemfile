@@ -22,6 +22,7 @@ gem "bootsnap", require: false
 gem "kamal", require: false
 gem "thruster", require: false
 
+gem "pagy"
 # gem "image_processing", "~> 2.2"
 
 group :development, :test do

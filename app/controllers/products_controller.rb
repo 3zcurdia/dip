@@ -1,15 +1,21 @@
 class ProductsController < ApplicationController
   before_action :set_product, only: [ :show, :edit, :update, :pause, :resume, :destroy ]
 
+  # Contract: the tracked products list, newest first, one page of the pagy
+  # default (20) at a time; @pagy carries the navigation for it.
   def index
     @products = Product.ordered.includes(:price_observations, :alerts)
+    @pagy, @products = pagy(:offset, @products)
   end
 
   # Contract: one product's price history — current price from the latest
-  # observation plus the full ordered observation list. 404 when the id
-  # names no product.
+  # observation plus the ordered observation list: @observations is the full
+  # list (the chart draws every reading) and @page_observations is one page
+  # of the pagy default (20) for the history rows, navigated by @pagy. 404
+  # when the id names no product.
   def show
     @observations = @product.price_observations.chronological
+    @pagy, @page_observations = pagy(:offset, @observations)
   end
 
   # Contract: the form to add a product by its amazon.com.mx URL.

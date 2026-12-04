@@ -2,6 +2,11 @@ class ApplicationController < ActionController::Base
   # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
   allow_browser versions: :modern
 
+  # Adds the protected #pagy paginator to every controller. Collections are
+  # paginated with the gem defaults (offset paginator, 20 items per page,
+  # ?page= and ?limit= params) and rendered with @pagy.series_nav.
+  include Pagy::Method
+
   helper_method :unread_alerts_count
 
   private

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./pagy.css";
 @plugin "@tailwindcss/forms";
 
 @source "../../views";

@@ -128,4 +128,24 @@ class ProductsShowTest < ActionDispatch::IntegrationTest
       assert_select "input[name=?][value=?]", "product[target_text]", "3000.00"
     end
   end
+
+  test "GET /products/:id shows one page of 20 readings with a nav while the chart keeps every reading" do
+    25.times do |i|
+      @watch.price_observations.create!(price_cents: 300_000 + i, observed_at: Time.utc(2026, 11, 26) + i.hours)
+    end
+
+    get product_url(@watch)
+
+    assert_response :success
+    assert_select "#price-history > li", 20
+    assert_select "nav.pagy[aria-label=?]", "Pages"
+    assert_select "nav.pagy a[href=?]", product_path(@watch, page: 2)
+    assert_select "#price-chart circle.fill-accent", 27
+
+    get product_url(@watch, page: 2)
+
+    assert_response :success
+    assert_select "#price-history > li", 7
+    assert_select "#price-chart circle.fill-accent", 27
+  end
 end

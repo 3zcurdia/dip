@@ -20,6 +20,24 @@ class ProductsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "GET /products shows one page of 20 products with a nav to the next page" do
+    15.times do |i|
+      Product.create!(title: "Extra #{i}", source_url: "https://www.amazon.com.mx/dp/B0PAGE#{i}")
+    end
+
+    get products_url
+
+    assert_response :success
+    assert_select "#products > li", 20
+    assert_select "nav.pagy[aria-label=?]", "Pages"
+    assert_select "nav.pagy a[href=?]", products_path(page: 2)
+
+    get products_url(page: 2)
+
+    assert_response :success
+    assert_select "#products > li", 5
+  end
+
   test "GET /products links to the add and import pages" do
     get products_url
 

@@ -54,13 +54,14 @@
   <% else %>
     <%= render "products/price_chart", product: @product, observations: @observations %>
     <ol id="price-history" class="flex flex-col gap-2">
-      <% @observations.each do |observation| %>
+      <% @page_observations.each do |observation| %>
         <li class="flex items-center justify-between rounded-lg border border-ink/10 bg-surface px-4 py-2">
           <span class="font-medium text-ink"><%= format_money(observation.price_cents, observation.currency) %></span>
           <span class="text-sm muted"><%= format_timestamp(observation.observed_at) %></span>
         </li>
       <% end %>
     </ol>
+    <%== @pagy.series_nav %>
   <% end %>
 </section>
 

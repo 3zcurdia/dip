@@ -14,4 +14,5 @@
   <ul id="products" class="flex flex-col gap-4">
     <%= render partial: "products/product", collection: @products, as: :product %>
   </ul>
+  <%== @pagy.series_nav %>
 <% end %>
