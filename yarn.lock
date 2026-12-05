@@ -479,10 +479,10 @@ node-addon-api@^7.0.0:
   resolved "https://registry.yarnpkg.com/node-addon-api/-/node-addon-api-7.1.1.tgz#1aba6693b0f255258a049d621329329322aad558"
   integrity sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ==
 
-nojx@^0.2.0:
-  version "0.2.0"
-  resolved "https://registry.yarnpkg.com/nojx/-/nojx-0.2.0.tgz#33ee49a8f8ebebf252a457dcf484becf623ef971"
-  integrity sha512-N8ykHhLYz1JMzqis16XrjYAMI9NUmvLLyxFbHAPqyjryRqRKa9+vaYoZASFnVudJrX79bzc69SKzOPM5h+1qCw==
+nojx@^0.2.1:
+  version "0.2.1"
+  resolved "https://registry.yarnpkg.com/nojx/-/nojx-0.2.1.tgz#1462050d42642a55d651b53642b702d49598151a"
+  integrity sha512-yHX019491MlNm0DqpKE8DJKaVkrYUb6+s2d+fPk56RqPD2D5A/v8F70lQ33nYs2jgzhgbdDO+YquNZCUnHkFmg==
   dependencies:
     puppeteer "^25.0.4"
 
