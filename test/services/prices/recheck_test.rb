@@ -158,4 +158,37 @@ class Prices::RecheckTest < ActiveSupport::TestCase
 
     assert_equal 123_456, product.reload.current_price_cents
   end
+
+  test "broadcasts a replace of the product card to the products stream on success" do
+    product = Product.create!(title: "Cafetera", source_url: "https://www.amazon.com.mx/dp/B0BROAD01")
+
+    streams = capture_turbo_stream_broadcasts("products") do
+      Prices::Recheck.call(product: product)
+    end
+
+    assert_equal 1, streams.size
+    assert_equal "replace", streams.first["action"]
+    assert_equal dom_id(product), streams.first["target"]
+  end
+
+  test "broadcasts a refresh of the product show page on success" do
+    product = Product.create!(title: "Cafetera", source_url: "https://www.amazon.com.mx/dp/B0BROAD02")
+
+    streams = capture_turbo_stream_broadcasts(product) do
+      Prices::Recheck.call(product: product)
+    end
+
+    assert_equal 1, streams.size
+    assert_equal "refresh", streams.first["action"]
+  end
+
+  test "broadcasts the failure on the products and product streams" do
+    product = Product.create!(title: "Molino", source_url: "https://www.amazon.com.mx/dp/B0FAIL11")
+
+    assert_turbo_stream_broadcasts "products", count: 1 do
+      assert_turbo_stream_broadcasts product, count: 1 do
+        assert_nil Prices::Recheck.call(product: product)
+      end
+    end
+  end
 end

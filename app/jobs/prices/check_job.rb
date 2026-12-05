@@ -9,7 +9,8 @@ class Prices::CheckJob < ApplicationJob
   # are paced by SLEEP_BETWEEN_SCRAPES except after the last product.
   # Returns void. A missing selector spec file (Errno::ENOENT) propagates as
   # a programmer error; every other StandardError becomes that product's
-  # failure marker and the sweep continues.
+  # failure marker and the sweep continues. A recorded failure from the
+  # rescue also broadcasts that product's updated card and show page.
   def perform
     products = Product.checkable.to_a
 
@@ -20,6 +21,7 @@ class Prices::CheckJob < ApplicationJob
         raise # programmer error: the selector spec file must exist
       rescue StandardError => e
         product.record_failure!(message: "Check failed: #{e.message}")
+        Prices::Recheck.broadcast_update(product)
       end
 
       sleep SLEEP_BETWEEN_SCRAPES if index < products.size - 1

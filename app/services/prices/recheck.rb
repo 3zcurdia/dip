@@ -5,6 +5,14 @@ class Prices::Recheck
     new(product).call
   end
 
+  # Contract: replaces the product's card in the tracked-products list and
+  # refreshes the product's show page for every subscribed browser. Returns
+  # void.
+  def self.broadcast_update(product)
+    product.broadcast_replace_to("products")
+    product.broadcast_refresh
+  end
+
   def initialize(product)
     raise ArgumentError, "product is required" if product.nil?
 
@@ -20,7 +28,9 @@ class Prices::Recheck
   # triggering price and a snapshot of the target, all in one transaction. On
   # scrape or parse failure — unreachable page, null price, captcha page,
   # unparseable price text — records the failure on the product and returns
-  # nil with nothing else saved, so the last known price stays current.
+  # nil with nothing else saved, so the last known price stays current. Every
+  # completed check (success or recorded failure) then broadcasts the
+  # product's updated card and show page over Turbo Streams.
   # Returns the new PriceObservation or nil. Never raises for scrape failure;
   # raises ArgumentError only when product is nil and Errno::ENOENT only when
   # the selector spec file is missing (programmer errors). Each call appends
@@ -30,12 +40,14 @@ class Prices::Recheck
     data = Nojx::Client.call(url: product.source_url, spec_path: SPEC_PATH)
     if data.nil?
       product.record_failure!(message: "Scrape failed: the product page could not be read.")
+      self.class.broadcast_update(product)
       return nil
     end
 
     price_cents = Prices::ParsePrice.call(text: data["price"])
     if price_cents.nil? || price_cents <= 0
       product.record_failure!(message: "Scrape failed: the price could not be read.")
+      self.class.broadcast_update(product)
       return nil
     end
 
@@ -59,6 +71,7 @@ class Prices::Recheck
 
       recorded
     end
+    self.class.broadcast_update(product)
     observation
   end
 

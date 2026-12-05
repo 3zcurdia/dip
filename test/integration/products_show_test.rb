@@ -14,6 +14,13 @@ class ProductsShowTest < ActionDispatch::IntegrationTest
     assert_select "#price-history > li", 2
   end
 
+  test "GET /products/:id subscribes the page to the product stream" do
+    get product_url(@watch)
+
+    assert_response :success
+    assert_select "turbo-cable-stream-source[channel=?]", "Turbo::StreamsChannel", count: 1
+  end
+
   test "GET /products/:id shows current price, change and timestamped values" do
     get product_url(@watch)
 

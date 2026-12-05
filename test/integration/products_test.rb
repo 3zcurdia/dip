@@ -10,6 +10,13 @@ class ProductsTest < ActionDispatch::IntegrationTest
     assert_select "h1", "Tracked products"
   end
 
+  test "GET /products subscribes the list to the products stream" do
+    get products_url
+
+    assert_response :success
+    assert_select "turbo-cable-stream-source[channel=?]", "Turbo::StreamsChannel", count: 1
+  end
+
   test "GET /products lists every product with a link to its page" do
     get products_url
 

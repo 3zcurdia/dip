@@ -11,6 +11,7 @@
 <% if @products.empty? %>
   <p class="muted">No products tracked yet. <%= link_to "Add an amazon.com.mx product", new_product_path, class: "link" %> or <%= link_to "import a wish list", new_imports_path, class: "link" %> to start watching prices.</p>
 <% else %>
+  <%= turbo_stream_from "products" %>
   <ul id="products" class="flex flex-col gap-4">
     <%= render partial: "products/product", collection: @products, as: :product %>
   </ul>

@@ -1,5 +1,7 @@
 <% content_for :title, @product.title %>
 
+<%= turbo_stream_from @product %>
+
 <%= link_to "← Back to tracked products", products_path, class: "link self-start text-sm" %>
 
 <div class="flex flex-wrap items-center gap-3">
