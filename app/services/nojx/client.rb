@@ -1,43 +1,84 @@
 require "json"
-require "open3"
+require "net/http"
 
 module Nojx
   class Client
-    DEFAULT_BIN = "node_modules/.bin/nojx"
+    DEFAULT_URL = "http://localhost:3001"
+    OPEN_TIMEOUT = 5
+    READ_TIMEOUT = 60
+
+    # Raised by a transport when the service cannot answer: unreachable,
+    # non-2xx status, or a body that is not a JSON object. Client.call turns
+    # it into nil.
+    class Error < StandardError; end
 
     class << self
-      attr_writer :default_bin
+      attr_writer :base_url, :transport
 
-      # Contract: runs the nojx CLI against url using the selector spec at
-      # spec_path and returns the parsed JSON Hash. Returns nil when the CLI
-      # exits non-zero, stdout is not JSON, or the binary cannot be spawned.
-      # Raises Errno::ENOENT only when spec_path does not exist (programmer
-      # error). The hash is returned exactly as scraped: whether a price is
-      # present is each caller's own rule.
-      def call(url:, spec_path:, bin: default_bin)
+      # Contract: POSTs url plus the selector spec at spec_path to the nojx
+      # service and returns the scraped JSON Hash. Returns nil when the
+      # service cannot be reached, answers non-2xx, or answers non-JSON.
+      # Raises Errno::ENOENT only when spec_path does not exist and
+      # JSON::ParserError when it is not valid JSON (programmer errors). The
+      # hash is returned exactly as scraped: whether a price is present is
+      # each caller's own rule.
+      def call(url:, spec_path:)
         raise Errno::ENOENT, spec_path unless File.exist?(spec_path)
 
-        stdout, _stderr, status = begin
-          Open3.capture3(bin, url.to_s, "--scrape-file", spec_path.to_s)
-        rescue SystemCallError
-          return nil # the nojx binary is missing or not executable
+        selectors = JSON.parse(File.read(spec_path))
+        data = transport.post("#{base_url}/scrape", url: url.to_s, selectors: selectors)
+        data.is_a?(Hash) ? data : nil
+      rescue Error
+        nil
+      end
+
+      # The injectable seam tests use: they point this at a fake transport.
+      # Production keeps the HTTP transport and NOJX_URL.
+      def base_url
+        (@base_url || ENV.fetch("NOJX_URL", DEFAULT_URL)).chomp("/")
+      end
+
+      def transport
+        @transport || HttpTransport.new
+      end
+    end
+
+    # Thin HTTP boundary over the nojx service's POST /scrape.
+    class HttpTransport
+      def post(endpoint, url:, selectors:)
+        response = request(endpoint, url, selectors)
+
+        unless response.is_a?(Net::HTTPSuccess)
+          raise Error, "nojx service answered #{response.code}"
         end
-        return nil unless status.success?
 
         data = begin
-          JSON.parse(stdout)
+          JSON.parse(response.body)
         rescue JSON::ParserError
-          return nil # stdout was not JSON
+          raise Error, "nojx service answered non-JSON"
         end
-        return nil unless data.is_a?(Hash)
+        raise Error, "nojx service answered non-JSON" unless data.is_a?(Hash)
 
         data
       end
 
-      # The injectable seam tests use: they point this at
-      # test/support/bin/fake_nojx. Production keeps DEFAULT_BIN.
-      def default_bin
-        @default_bin || DEFAULT_BIN
+      private
+
+      def request(endpoint, url, selectors)
+        uri = URI.parse(endpoint)
+        http_request = Net::HTTP::Post.new(uri.request_uri)
+        http_request["Content-Type"] = "application/json"
+        http_request.body = JSON.generate(url: url, selectors: selectors)
+
+        Net::HTTP.start(
+          uri.host,
+          uri.port,
+          use_ssl: uri.scheme == "https",
+          open_timeout: OPEN_TIMEOUT,
+          read_timeout: READ_TIMEOUT
+        ) { |http| http.request(http_request) }
+      rescue StandardError => e
+        raise Error, e.message
       end
     end
   end

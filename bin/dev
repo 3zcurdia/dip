@@ -2,6 +2,16 @@
 
 export PORT="${PORT:-3000}"
 
+# The scraper runs as a local HTTP service in development (Procfile.dev). Its
+# CLI comes from the published nojx npm package, installed here on first run;
+# Docker runs the same server.js on the nojx image instead.
+if [ ! -d nojx/node_modules ] && command -v yarn > /dev/null 2>&1
+then
+  echo "Installing nojx dev dependencies (first run)..."
+  yarn --cwd nojx install --check-files || \
+    echo "warning: nojx install failed; scraping needs a reachable NOJX_URL"
+fi
+
 if command -v overmind 1> /dev/null 2>&1
 then
   overmind start -f Procfile.dev "$@"

@@ -16,7 +16,7 @@ WORKDIR /rails
 
 # Install base packages
 RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y curl libjemalloc2 libvips sqlite3 ca-certificates fonts-liberation libasound2 libatk-bridge2.0-0 libatk1.0-0 libcairo2 libcups2 libdbus-1-3 libdrm2 libexpat1 libgbm1 libglib2.0-0 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 libatspi2.0-0 && \
+    apt-get install --no-install-recommends -y curl libjemalloc2 libvips sqlite3 ca-certificates && \
     ln -s /usr/lib/$(uname -m)-linux-gnu/libjemalloc.so.2 /usr/local/lib/libjemalloc.so && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
@@ -27,20 +27,17 @@ ENV RAILS_ENV="production" \
     BUNDLE_WITHOUT="development" \
     LD_PRELOAD="/usr/local/lib/libjemalloc.so"
 
-# `chrome-headless-shell` (what nojx 0.2.1 launches via `headless: "shell"`)
-# is installed here at build time; the runtime `rails` user reads the same path.
-ENV PUPPETEER_CACHE_DIR=/opt/puppeteer-cache
-
 # Throw-away build stage to reduce size of final image
 FROM base AS build
 
 # Install packages needed to build gems and node modules
 RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y build-essential git libvips libyaml-dev node-gyp pkg-config python-is-python3 unzip && \
+    apt-get install --no-install-recommends -y build-essential git libvips libyaml-dev node-gyp pkg-config python-is-python3 && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
-# Install Node: the Tailwind CSS build and the `nojx` scraper (Puppeteer) need it.
-# Application JavaScript is served by importmap and has no build step.
+# Install Node: only the Tailwind CSS build needs it at `assets:precompile`.
+# Application JavaScript is served by importmap and has no build step; scraping
+# runs in the separate nojx service (see nojx/Dockerfile).
 ARG NODE_VERSION=26.10.0
 ARG YARN_VERSION=1.22.22
 ENV PATH=/usr/local/node/bin:$PATH
@@ -58,14 +55,10 @@ RUN bundle install && \
     # -j 1 disable parallel compilation to avoid a QEMU bug: https://github.com/rails/bootsnap/issues/495
     bundle exec bootsnap precompile -j 1 --gemfile
 
-# Install node modules (Tailwind CLI, nojx). Skip Puppeteer's default full-Chrome
-# download and install only the lighter chrome-headless-shell (what nojx 0.2.1
-# launches via `headless: "shell"`). Its revision is derived from the installed
-# puppeteer-core so it tracks future puppeteer bumps automatically.
+# Install node modules (the Tailwind CLI only). The scraper lives in its own
+# container, so no Puppeteer browser is downloaded here.
 COPY package.json yarn.lock ./
-RUN PUPPETEER_SKIP_DOWNLOAD=true yarn install --immutable && \
-    SHELL_REVISION=$(node -e "import('puppeteer-core/internal/revisions.js').then(m=>console.log(m.PUPPETEER_REVISIONS['chrome-headless-shell']))") && \
-    npx --yes @puppeteer/browsers install "chrome-headless-shell@${SHELL_REVISION}" --path /opt/puppeteer-cache
+RUN yarn install --immutable
 
 # Copy application code
 COPY . .
@@ -85,11 +78,6 @@ FROM base
 RUN groupadd --system --gid 1000 rails && \
     useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash
 USER 1000:1000
-
-# Node + the Puppeteer browser cache, needed by `nojx` at runtime
-COPY --chown=rails:rails --from=build /usr/local/node /usr/local/node
-ENV PATH=/usr/local/node/bin:$PATH
-COPY --chown=rails:rails --from=build /opt/puppeteer-cache /opt/puppeteer-cache
 
 # Copy built artifacts: gems, application
 COPY --chown=rails:rails --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"

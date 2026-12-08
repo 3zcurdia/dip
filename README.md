@@ -29,6 +29,11 @@ The production image is built and published from `main` to GitHub Container
 Registry as `ghcr.io/3zcurdia/dip:main`. Every successful build also publishes
 `:latest` and a commit-pinned `:sha-<commit>` tag (useful for rollbacks).
 
+The scraper runs in its own container, published as
+`ghcr.io/3zcurdia/dip-nojx:main` (the `nojx/` directory wraps the published
+`ghcr.io/3zcurdia/nojx` image in a small HTTP server). Both containers must run
+on the same Docker network; the app reaches the scraper at `http://nojx:3000`.
+
 ### Portainer
 
 1. Go to **Stacks → Add stack → Web editor** and name the stack (e.g. `dip`).
@@ -37,7 +42,7 @@ Registry as `ghcr.io/3zcurdia/dip:main`. Every successful build also publishes
    `config/master.key` from a checkout of this repo.
 4. Deploy the stack. The app is served on host port `3000`, and the SQLite
    databases and Active Storage files persist in the `dip_storage` volume.
-5. If the GHCR package is ever switched from public to private, add `ghcr.io`
+5. If a GHCR package is ever switched from public to private, add `ghcr.io`
    under **Registries** with a username and a token that has `read:packages`.
 
 ```yaml
@@ -49,11 +54,26 @@ services:
       - "3000:80"                    # Thruster listens on port 80 in-container
     environment:
       RAILS_MASTER_KEY: ${RAILS_MASTER_KEY:?Set RAILS_MASTER_KEY to the value of config/master.key}
-      SOLID_QUEUE_IN_PUMA: "true"    # jobs run inside Puma; single container
+      SOLID_QUEUE_IN_PUMA: "true"    # jobs run inside Puma; single app container
+      NOJX_URL: http://nojx:3000
     volumes:
       - dip_storage:/rails/storage   # primary + cache/queue/cable DBs, uploads
+    depends_on:
+      nojx:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  nojx:
+    image: ghcr.io/3zcurdia/dip-nojx:main
+    platform: linux/amd64            # Chrome for Testing has no linux/arm64 build
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 5

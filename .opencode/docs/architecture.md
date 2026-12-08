@@ -25,7 +25,7 @@ on **amazon.com.mx** on a recurring schedule, keeps a timestamped price history
 per product, and raises an in-app alert when a price reaches the user's target,
 so the user buys at the right moment instead of re-checking pages by hand. It
 differs from a spreadsheet or open browser tabs in that it re-scrapes the pages
-itself (via the `nojx` CLI) and remembers every price. There is no
+itself (via the separate `nojx` service) and remembers every price. There is no
 authentication of any kind (user decision, 2026-11-24): anyone who can reach
 the deployed app can use it in full.
 
@@ -63,7 +63,7 @@ rows in the same change.
 | # | Question | Resolved by |
 | --- | --- | --- |
 | 1 | ~~Ruby pin drift~~ — resolved by 000 (2026-11-24): `Gemfile`, `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` all name 4.0.10 | `000-project-setup.md` §5 step 1 (done) |
-| 2 | ~~`nojx` in production~~ — resolved by 000 (2026-11-24): `docker build -t dip .` passes; the runtime image ships node v26 and `/opt/puppeteer-cache` (chrome + chrome-headless-shell) owned by `rails:rails` | `000-project-setup.md` §2.10 and §5 step 9 (done) |
+| 2 | ~~`nojx` in production~~ — resolved by 000 (2026-11-24); revised 2026-12-08: the scraper is extracted into its own container (`nojx/`, `FROM ghcr.io/3zcurdia/nojx:latest`, Chrome engine) that the app reaches over HTTP at `NOJX_URL`; the app image ships no Node runtime, no Chrome libraries and no Puppeteer cache (Node remains only for the Tailwind build) | `000-project-setup.md` §2.10 (superseded); `nojx/server.js` and `nojx/Dockerfile` |
 | 3 | ~~Price-check cadence~~ — resolved by 002 (2026-11-26): hourly at minute 7 with a 5-second sleep between scrapes (pacing), one single sweep over `Product.checkable` rather than per-product fan-out | `002-price-checks.md` §2.1 (E2, E3) |
 | 4 | Alert semantics: one alert per target hit or per drop, and how an alert re-arms | `003-target-alerts.md`, at plan time |
 | 5 | ~~Remove semantics~~ — resolved by 004 (2026-12-02): hard delete — the product row plus its price observations plus its alerts go away via `dependent: :destroy`, and the freed `source_url` becomes reusable; no archive | `004-manage-tracking.md` §1.6 Q1-Q2 and §2.2 (done) |
@@ -99,8 +99,16 @@ rows in the same change.
 - **Auth:** none — Dip has no accounts, no sessions and no sign-in (user
   decision, 2026-11-24). The only boundary is the network: it is self-hosted
   behind Thruster and must not be exposed to the public internet as-is.
-- **Scraping:** the `nojx` npm CLI (Puppeteer-based), invoked as a subprocess.
-  Release one scrapes amazon.com.mx product pages only.
+- **Scraping:** the `nojx` service — a thin HTTP wrapper (`nojx/server.js`)
+  exposing `POST /scrape` and `GET /health`. In development `bin/dev` runs it on
+  port 3001 with the published `nojx` npm package installed under
+  `nojx/node_modules`; in production it runs as its own container built from
+  `ghcr.io/3zcurdia/nojx:latest` (Chrome engine). The app calls it over
+  `NOJX_URL` (`http://dip-nojx:3000` under Kamal, `http://nojx:3000` under
+  compose, `http://localhost:3001` for `bin/dev`). One release scrapes
+  amazon.com.mx product and wish-list pages only. The experimental Lightpanda
+  engine (`NOJX_FAST=1` on the `:lightpanda` base image) cannot pass Amazon's
+  bot wall, so Chrome is the default.
 - **Testing:** Minitest via `bin/rails test`, parallelized, `fixtures :all`;
   system tests are disabled (`config.generators.system_tests = nil`). Pages
   are asserted on their HTML with `assert_select`.
@@ -119,7 +127,7 @@ Commands the build agent runs (always through the project's own entry points):
 ```
 install         bundle install && yarn install
 console         bin/rails console
-server          bin/dev                    (foreman: bin/rails server + Tailwind watcher)
+server          bin/dev                    (foreman: rails server + Tailwind watcher + nojx service on 3001)
 build css       yarn build:css             (Tailwind CLI → app/assets/builds/application.css)
 pin a JS pkg    bin/importmap pin <package>
 test            bin/rails test
@@ -129,7 +137,7 @@ reset test db   bin/rails db:test:prepare
 lint            bin/rubocop
 security        bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
 full pipeline   bin/ci                     (setup, rubocop, bundler-audit, yarn audit, brakeman, tests, seed replant)
-nojx smoke      node_modules/.bin/nojx https://example.com --scrape '{"title":{"css":"h1","type":"value","value":"text"}}'
+nojx smoke      curl -s -X POST localhost:3001/scrape -H 'Content-Type: application/json' -d '{"url":"https://example.com","selectors":{"title":{"css":"title","type":"value","value":"text"}}}'
 ```
 
 This list is authoritative from feature 000 onward. A feature doc's verify step
@@ -138,9 +146,12 @@ must be copy-pasteable on a clean checkout of this machine.
 
 **Since 2026-12-04:** `yarn build:css` runs the Tailwind CLI →
 `application.css`; there is no JS build. `bin/dev` runs the rails server +
-the Tailwind watcher, and `nojx` is installed from `package.json` (invoked as
-`node_modules/.bin/nojx`), which is why Node stays in the toolchain and the
-Docker image. `bin/setup` builds the CSS because every integration test renders
+the Tailwind watcher. **Since 2026-12-08:** the scraper is an HTTP service
+(`nojx/server.js`): development runs it with the `nojx` npm package installed
+under `nojx/node_modules` (first `bin/dev` installs it), production runs it in
+its own container (`ghcr.io/3zcurdia/nojx:latest`, Chrome engine). The app
+image keeps Node for the Tailwind build only; `Nojx::Client` speaks HTTP to
+`NOJX_URL`. `bin/setup` builds the CSS because every integration test renders
 the layout (`stylesheet_link_tag` resolves exactly).
 
 ## 3. Domain map
@@ -182,12 +193,13 @@ where a thing lives.
   reading's `observed_at` forward when it repeats, and `collapse_runs`
   applies the same rule to history written before it (006).
   `app/models/price_observation.rb` (built by 001, run rule by 006).
-- `Nojx::Client` — thin wrapper over the `nojx` CLI: given a URL and a
-  selector spec, returns the parsed JSON Hash exactly as scraped — or nil
-  when the CLI exits non-zero, stdout is not JSON or the binary cannot be
-  spawned; whether a price is present is each caller's own rule (005); holds
-  no domain logic. `app/services/nojx/client.rb` (built by 001, price rule
-  moved to the callers by 005).
+- `Nojx::Client` — thin HTTP wrapper over the `nojx` service: given a URL and a
+  selector spec, POSTs both to `NOJX_URL`'s `/scrape` and returns the parsed
+  JSON Hash exactly as scraped — or nil when the service cannot be reached,
+  answers non-2xx, or answers non-JSON; whether a price is present is each
+  caller's own rule (005); holds no domain logic.
+  `app/services/nojx/client.rb` (built by 001, price rule moved to the callers
+  by 005, HTTP boundary since 2026-12-08).
 - `Products::Create` — add-flow orchestration: assigns the URL for `Product`
   to normalize and validate, gives it the `/dp/` segment as a placeholder
   title, saves it and enqueues `Products::FetchJob`; it never scrapes, so
@@ -347,16 +359,18 @@ against this repo's own files. They override general style advice.
   what the user gets.
 - **Every new surface is tested for:** the happy path, the failure path, and —
   for jobs — a second run being idempotent.
-- **External systems:** the `nojx` CLI is the only one. The stubbing pattern
-  (introduced by 001, 2026-11-25): `Nojx::Client.call` takes an injectable
-  `bin:` keyword whose default is `Nojx::Client.default_bin`; tests point it
-  at the fake executable `test/support/bin/fake_nojx` (prints canned JSON or
-  exits 1, keyed off the URL) — client tests pass `bin:` directly, while
-  `test/services/prices/recheck_test.rb`, `test/jobs/prices/check_job_test.rb`
-  and `test/jobs/products/fetch_job_test.rb` set `Nojx::Client.default_bin`
-  in setup and reset it in teardown. Since 001 D6 (2026-12-04) the create and
-  integration tests never scrape — the first read runs in a job — so they do
-  not touch the seam at all. Production keeps `node_modules/.bin/nojx`.
+- **External systems:** the `nojx` service is the only one. The stubbing pattern
+  (introduced by 001, 2026-11-25; reworked to HTTP 2026-12-08): `Nojx::Client`
+  takes an injectable transport (`Nojx::Client.transport`) and base URL
+  (`Nojx::Client.base_url`, default `ENV["NOJX_URL"]`); tests point the
+  transport at `test/support/fake_nojx_transport.rb` (returns canned JSON or
+  raises, keyed off the URL) — client tests set it directly, while
+  `test/services/prices/recheck_test.rb`, `test/jobs/prices/check_job_test.rb`,
+  `test/jobs/products/fetch_job_test.rb`, `test/services/wishlists/import_test.rb`
+  and `test/jobs/wishlists/import_job_test.rb` set it in setup and reset it in
+  teardown. Since 001 D6 (2026-12-04) the create and integration tests never
+  scrape — the first read runs in a job — so they do not touch the seam at all.
+  Production keeps the HTTP transport.
 - **Done means:** `bin/ci` exits zero (setup, rubocop, bundler-audit,
   `yarn audit`, brakeman, `bin/rails test`, seed replant) and every acceptance
   criterion in the feature doc is referenced by a passing test.

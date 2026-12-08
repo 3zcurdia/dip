@@ -1,0 +1,12 @@
+{
+  "name": "dip-nojx",
+  "private": true,
+  "type": "module",
+  "description": "HTTP wrapper around the nojx CLI. Docker runs server.js on ghcr.io/3zcurdia/nojx:latest; local dev installs the nojx npm package and runs the same server.js.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "devDependencies": {
+    "nojx": "^0.2.1"
+  }
+}

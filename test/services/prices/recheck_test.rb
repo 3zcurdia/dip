@@ -2,11 +2,11 @@ require "test_helper"
 
 class Prices::RecheckTest < ActiveSupport::TestCase
   setup do
-    Nojx::Client.default_bin = Rails.root.join("test/support/bin/fake_nojx").to_s
+    Nojx::Client.transport = FakeNojxTransport.new
   end
 
   teardown do
-    Nojx::Client.default_bin = nil
+    Nojx::Client.transport = nil
   end
 
   test "appends an observation and clears failure on success" do

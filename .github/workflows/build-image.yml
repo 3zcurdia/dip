@@ -51,3 +51,25 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Extract nojx image metadata and tags
+        id: nojx-meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/3zcurdia/dip-nojx
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      # Chrome for Testing ships no linux/arm64 build, so this image is amd64 only.
+      - name: Build and push nojx image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./nojx
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.nojx-meta.outputs.tags }}
+          labels: ${{ steps.nojx-meta.outputs.labels }}
+          cache-from: type=gha,scope=nojx
+          cache-to: type=gha,mode=max,scope=nojx

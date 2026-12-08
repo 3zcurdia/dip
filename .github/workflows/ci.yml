@@ -78,8 +78,6 @@ jobs:
           node-version-file: .node-version
 
       - name: Install JS dependencies and build CSS
-        env:
-          PUPPETEER_SKIP_DOWNLOAD: "true"
         run: |
           yarn install --check-files
           yarn build:css

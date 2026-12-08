@@ -2,7 +2,7 @@ require "test_helper"
 
 class Prices::CheckJobTest < ActiveSupport::TestCase
   setup do
-    Nojx::Client.default_bin = Rails.root.join("test/support/bin/fake_nojx").to_s
+    Nojx::Client.transport = FakeNojxTransport.new
     @saved_sleep = Prices::CheckJob::SLEEP_BETWEEN_SCRAPES
     Prices::CheckJob.send(:remove_const, :SLEEP_BETWEEN_SCRAPES)
     Prices::CheckJob.const_set(:SLEEP_BETWEEN_SCRAPES, 0)
@@ -11,7 +11,7 @@ class Prices::CheckJobTest < ActiveSupport::TestCase
   teardown do
     Prices::CheckJob.send(:remove_const, :SLEEP_BETWEEN_SCRAPES)
     Prices::CheckJob.const_set(:SLEEP_BETWEEN_SCRAPES, @saved_sleep)
-    Nojx::Client.default_bin = nil
+    Nojx::Client.transport = nil
   end
 
   test "sweep appends one observation per checkable product" do

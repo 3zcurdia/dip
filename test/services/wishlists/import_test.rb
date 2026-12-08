@@ -4,7 +4,7 @@ class Wishlists::ImportTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
   setup do
-    Nojx::Client.default_bin = Rails.root.join("test/support/bin/fake_nojx").to_s
+    Nojx::Client.transport = FakeNojxTransport.new
     @saved_sleep = Wishlists::Import::SLEEP_BETWEEN_PAGES
     Wishlists::Import.send(:remove_const, :SLEEP_BETWEEN_PAGES)
     Wishlists::Import.const_set(:SLEEP_BETWEEN_PAGES, 0)
@@ -13,7 +13,7 @@ class Wishlists::ImportTest < ActiveSupport::TestCase
   teardown do
     Wishlists::Import.send(:remove_const, :SLEEP_BETWEEN_PAGES)
     Wishlists::Import.const_set(:SLEEP_BETWEEN_PAGES, @saved_sleep)
-    Nojx::Client.default_bin = nil
+    Nojx::Client.transport = nil
   end
 
   test "normalize_list_url canonicalizes a share link to the list URL" do

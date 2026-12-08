@@ -1,0 +1,37 @@
+# Runs the app and the nojx scraper service on one Docker network.
+# Local: `docker compose up --build` (app on http://localhost:3000).
+services:
+  web:
+    build: .
+    image: dip
+    restart: unless-stopped
+    ports:
+      - "3000:80" # Thruster listens on port 80 in-container
+    environment:
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY:?Set RAILS_MASTER_KEY to the value of config/master.key}
+      SOLID_QUEUE_IN_PUMA: "true"
+      NOJX_URL: http://nojx:3000
+    volumes:
+      - dip_storage:/rails/storage
+    depends_on:
+      nojx:
+        condition: service_healthy
+
+  nojx:
+    build: ./nojx
+    image: dip-nojx
+    platform: linux/amd64 # Chrome for Testing ships no linux/arm64 build
+    restart: unless-stopped
+    # Loopback-only host port so `bin/dev` outside Docker can set
+    # NOJX_URL=http://localhost:3001; the app uses http://nojx:3000.
+    ports:
+      - "127.0.0.1:3001:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  dip_storage:

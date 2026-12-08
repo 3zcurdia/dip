@@ -55,6 +55,9 @@ env:
     # Use dip-db for a db accessory server on same machine via local kamal docker network.
     # DB_HOST: 192.168.0.2
 
+    # Where the nojx scraper service listens on the kamal network.
+    NOJX_URL: http://dip-nojx:3000
+
     # Log everything from Rails
     # RAILS_LOG_LEVEL: debug
 
@@ -95,7 +98,16 @@ builder:
 #   user: app
 
 # Use accessory services (secrets come from .kamal/secrets).
-# accessories:
+accessories:
+  nojx:
+    image: localhost:5555/dip-nojx
+    host: 192.168.0.1
+    # No published port: network-only, reached at http://dip-nojx:3000.
+    # Build and push the image before deploying:
+    #   docker build --platform linux/amd64 -t localhost:5555/dip-nojx ./nojx
+    #   docker push localhost:5555/dip-nojx
+#
+# Other accessory examples:
 #   db:
 #     image: mysql:8.0
 #     host: 192.168.0.2

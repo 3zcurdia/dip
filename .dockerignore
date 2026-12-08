@@ -36,6 +36,9 @@
 !/app/assets/builds/.keep
 /public/assets
 
+# Ignore the scraper service (built from its own directory).
+/nojx/
+
 # Ignore CI service files.
 /.github
 
