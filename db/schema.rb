@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_27_220430) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_120000) do
   create_table "alerts", force: :cascade do |t|
     t.integer "product_id", null: false
     t.integer "price_cents", null: false

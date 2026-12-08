@@ -191,4 +191,101 @@ class Prices::RecheckTest < ActiveSupport::TestCase
       end
     end
   end
+
+  test "keeps the first and last observation while the price is unchanged" do
+    product = Product.create!(title: "Cafetera", source_url: "https://www.amazon.com.mx/dp/B0SAME10")
+
+    travel_to Time.utc(2026, 12, 7, 10) do
+      Prices::Recheck.call(product: product)
+    end
+    travel_to Time.utc(2026, 12, 7, 11) do
+      Prices::Recheck.call(product: product)
+    end
+    travel_to Time.utc(2026, 12, 7, 12) do
+      Prices::Recheck.call(product: product)
+    end
+
+    first, last = product.price_observations.chronological.to_a
+
+    assert_equal 2, product.price_observations.count
+    assert_equal 123_456, first.price_cents
+    assert_equal 123_456, last.price_cents
+    assert_equal Time.utc(2026, 12, 7, 10), first.observed_at.utc
+    assert_equal Time.utc(2026, 12, 7, 12), last.observed_at.utc
+  end
+
+  test "records a new observation when the price changes" do
+    product = Product.create!(title: "Cafetera", source_url: "https://www.amazon.com.mx/dp/B0PRICE01")
+
+    Prices::Recheck.call(product: product)
+    with_fake_price "$999.00" do
+      Prices::Recheck.call(product: product)
+    end
+
+    first, last = product.price_observations.chronological.to_a
+
+    assert_equal 2, product.price_observations.count
+    assert_equal 123_456, first.price_cents
+    assert_equal 99_900, last.price_cents
+    assert_equal 99_900, product.reload.current_price_cents
+  end
+
+  test "clears a recorded failure when the price is unchanged" do
+    product = Product.create!(title: "Cafetera", source_url: "https://www.amazon.com.mx/dp/B0SAME20")
+
+    Prices::Recheck.call(product: product)
+    product.record_failure!(message: "Scrape failed: temporary")
+
+    Prices::Recheck.call(product: product)
+
+    product.reload
+    assert_nil product.last_scrape_failed_at
+    assert_nil product.last_scrape_error
+    assert product.last_checked_at.present?
+    assert_equal 2, product.price_observations.count
+  end
+
+  test "creates no second alert while an unread alert exists and the price is unchanged" do
+    product = Product.create!(title: "Pantalla de oferta", source_url: "https://www.amazon.com.mx/dp/B0HIT06")
+    product.target_text = "3000.00"
+    product.save!
+
+    Prices::Recheck.call(product: product)
+    assert_equal 1, product.alerts.unread.count
+
+    assert_no_difference -> { product.alerts.count } do
+      Prices::Recheck.call(product: product)
+    end
+
+    assert_equal 1, product.alerts.unread.count
+  end
+
+  test "creates a new alert for a repeated price after the prior alert was read" do
+    product = Product.create!(title: "Pantalla de oferta", source_url: "https://www.amazon.com.mx/dp/B0HIT07")
+    product.target_text = "3000.00"
+    product.save!
+
+    Prices::Recheck.call(product: product)
+    product.alerts.sole.update!(read_at: Time.current.utc)
+
+    assert_difference -> { product.alerts.count }, 1 do
+      Prices::Recheck.call(product: product)
+    end
+
+    assert_equal 123_456, product.alerts.last.price_cents
+    assert_equal 1, product.alerts.unread.count
+  end
+
+  test "broadcasts a replace of the product card when the price is unchanged" do
+    product = Product.create!(title: "Cafetera", source_url: "https://www.amazon.com.mx/dp/B0BROAD03")
+    Prices::Recheck.call(product: product)
+
+    streams = capture_turbo_stream_broadcasts("products") do
+      Prices::Recheck.call(product: product)
+    end
+
+    assert_equal 1, streams.size
+    assert_equal "replace", streams.first["action"]
+    assert_equal dom_id(product), streams.first["target"]
+  end
 end

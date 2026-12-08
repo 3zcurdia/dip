@@ -176,7 +176,12 @@ where a thing lives.
   `app/models/product.rb` (built by 001, extended by 002, 003, and 004).
 - `PriceObservation` — one timestamped price reading of a product (integer
   minor units + currency). A product's price history is its ordered
-  observations. `app/models/price_observation.rb` (built by 001).
+  observations, and a run of consecutive readings at one price keeps at most
+  two of them — the run's first and its last: `record_reading` inserts a
+  reading when the price differs from the latest one and moves the run's last
+  reading's `observed_at` forward when it repeats, and `collapse_runs`
+  applies the same rule to history written before it (006).
+  `app/models/price_observation.rb` (built by 001, run rule by 006).
 - `Nojx::Client` — thin wrapper over the `nojx` CLI: given a URL and a
   selector spec, returns the parsed JSON Hash exactly as scraped — or nil
   when the CLI exits non-zero, stdout is not JSON or the binary cannot be
@@ -199,9 +204,11 @@ where a thing lives.
   (built by 002).
 - `Prices::Recheck` — one check of one product: scrape once, refresh the
   product's title and image from the page (which also replaces the add-flow
-  placeholder), then append one `PriceObservation` on success or record the
+  placeholder), then record the check's price as one `PriceObservation` on
+  success — inserted when the price differs from the latest reading, otherwise
+  the same-price run's last reading is moved forward (006) — or record the
   failure on the `Product`. `app/services/prices/recheck.rb` (built by 002,
-  title/image refresh by 001 D6).
+  title/image refresh by 001 D6, run rule by 006).
 - `Prices::CheckJob` — the scheduled sweep over `Product.checkable`: one
   recheck per active product, paced between scrapes, recording per-product
   failures without ever aborting the sweep. `app/jobs/prices/check_job.rb`

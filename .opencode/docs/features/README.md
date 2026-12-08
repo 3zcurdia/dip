@@ -58,10 +58,13 @@ where it is:
 | [`003-target-alerts.md`](003-target-alerts.md) | building | Set a target price per product; an in-app alert with an unread badge appears when a check reaches it |
 | [`004-manage-tracking.md`](004-manage-tracking.md) | done | Edit a product's target price, pause or resume tracking, remove a product |
 | [`005-import-wish-list.md`](005-import-wish-list.md) | done | Paste a public amazon.com.mx wish list URL and a background job turns every unpurchased item — from every page — into a tracked product that is read independently and appears like a hand-added one |
+| [`006-compact-price-history.md`](006-compact-price-history.md) | done | Keep only the first and last reading of each run of same-price readings, so an unchanged price stops growing the history while every price change is still captured |
 
 Release one ends at `004`: together the five docs complete the one flow from
 the product interview — paste an amazon.com.mx product URL, watch the price
 land, re-check on a schedule, get an in-app alert when the target is reached,
 and stay in control of what is tracked. There are no accounts and no sign-in
 anywhere in the flow (user decision, 2026-11-24). Everything adjacent lives in
-`../architecture.md` §3 (Target domain) and has no doc here.
+`../architecture.md` §3 (Target domain) and has no doc here. `006` is a
+post-release optimization of how `002`'s checks are recorded: it changes what a
+repeated price stores, not the flow above.

@@ -63,23 +63,28 @@ class Prices::CheckJobTest < ActiveSupport::TestCase
     assert_nil later.last_scrape_failed_at
   end
 
-  test "second sweep run is safe and updates last_checked_at" do
+  test "later sweeps keep the first and last observation while the price is unchanged" do
     product = Product.create!(title: "Cafetera espresso", source_url: "https://www.amazon.com.mx/dp/B0SWEEP05")
 
     assert_difference -> { product.price_observations.count }, 1 do
       Prices::CheckJob.perform_now
     end
+    assert_difference -> { product.price_observations.count }, 1 do
+      Prices::CheckJob.perform_now
+    end
 
+    last = product.price_observations.chronological.last
     first_checked_at = product.reload.last_checked_at
     assert first_checked_at.present?
 
     travel 1.minute do
-      assert_difference -> { product.price_observations.count }, 1 do
+      assert_no_difference -> { product.price_observations.count } do
         Prices::CheckJob.perform_now
       end
     end
 
     product.reload
+    assert_equal last.id, product.price_observations.chronological.last.id
     assert product.last_checked_at > first_checked_at
     assert_nil product.last_scrape_failed_at
     assert_nil product.last_scrape_error

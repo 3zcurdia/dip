@@ -1,7 +1,11 @@
 #!/bin/sh
 # Fake nojx used only by tests: prints canned JSON or exits 1, keyed off the
-# URL so each test picks its scenario by ASIN marker.
+# URL so each test picks its scenario by ASIN marker. FAKE_NOJX_PRICE
+# overrides the default product price so a test can change the price between
+# two checks of the same product.
 url="$1"
+default_price='$1,234.56'
+price="${FAKE_NOJX_PRICE:-$default_price}"
 
 case "$url" in
   *B0FAIL*)
@@ -37,6 +41,6 @@ case "$url" in
     exit 1
     ;;
   *)
-    printf '{"title": "La silla gamer", "price": "$1,234.56", "image": "https://m.media-amazon.com/images/I/example1.jpg"}\n'
+    printf '{"title": "La silla gamer", "price": "%s", "image": "https://m.media-amazon.com/images/I/example1.jpg"}\n' "$price"
     ;;
 esac

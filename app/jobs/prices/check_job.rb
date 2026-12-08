@@ -4,9 +4,10 @@ class Prices::CheckJob < ApplicationJob
   SLEEP_BETWEEN_SCRAPES = 5
 
   # Contract: one sweep over Product.checkable in id order. Each product
-  # gets at most one new observation or one failure marker per run; a product
-  # that fails is recorded and the sweep continues to the next one; scrapes
-  # are paced by SLEEP_BETWEEN_SCRAPES except after the last product.
+  # gets at most one recorded reading — a new observation, or its latest
+  # same-price observation moved forward — or one failure marker per sweep;
+  # a product that fails is recorded and the sweep continues to the next one;
+  # scrapes are paced by SLEEP_BETWEEN_SCRAPES except after the last product.
   # Returns void. A missing selector spec file (Errno::ENOENT) propagates as
   # a programmer error; every other StandardError becomes that product's
   # failure marker and the sweep continues. A recorded failure from the
