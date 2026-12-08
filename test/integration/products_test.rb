@@ -206,4 +206,73 @@ class ProductsTest < ActionDispatch::IntegrationTest
     assert_select "#product-target-error", /positive price/
     assert_equal 300_000, product.reload.target_price_cents
   end
+
+  test "GET / sorts by price change ascending by default" do
+    drop = product_with_readings("B0LIST01", 400_000, 300_000)
+    flat = product_with_readings("B0LIST02", 150_000)
+    hike = product_with_readings("B0LIST03", 100_000, 200_000)
+
+    get products_url
+
+    ids = css_select("#products > li").map { |li| li["id"] }
+    assert ids.index(dom_id(drop)) < ids.index(dom_id(flat))
+    assert ids.index(dom_id(flat)) < ids.index(dom_id(hike))
+  end
+
+  test "GET / with sort=change&dir=desc orders by price change descending" do
+    drop = product_with_readings("B0LIST04", 400_000, 300_000)
+    hike = product_with_readings("B0LIST05", 100_000, 200_000)
+
+    get products_url(sort: "change", dir: "desc")
+
+    ids = css_select("#products > li").map { |li| li["id"] }
+    assert ids.index(dom_id(hike)) < ids.index(dom_id(drop))
+  end
+
+  test "GET / with sort=price orders by current price ascending" do
+    cheap = product_with_readings("B0LIST06", 99_900)
+    pricey = product_with_readings("B0LIST07", 999_900)
+
+    get products_url(sort: "price", dir: "asc")
+
+    ids = css_select("#products > li").map { |li| li["id"] }
+    assert ids.index(dom_id(cheap)) < ids.index(dom_id(pricey))
+  end
+
+  test "GET / with sort=title orders alphabetically" do
+    b = product_with_readings("B0LIST08", 100_000, title: "Bocina")
+    a = product_with_readings("B0LIST09", 100_000, title: "abanico")
+
+    get products_url(sort: "title", dir: "asc")
+
+    ids = css_select("#products > li").map { |li| li["id"] }
+    assert ids.index(dom_id(a)) < ids.index(dom_id(b))
+  end
+
+  test "GET / active sort link toggles direction" do
+    get products_url
+
+    assert_select "a.sort-link[href=?]", products_path(sort: "change", dir: "desc"), text: /Price change/
+    assert_select "a.sort-link[href=?]", products_path(sort: "price", dir: "asc"), text: /Current price/
+  end
+
+  test "GET / sort links carry the sort into the page nav" do
+    15.times do |i|
+      Product.create!(title: "Extra #{i}", source_url: "https://www.amazon.com.mx/dp/B0SORTPAGE#{i}")
+    end
+
+    get products_url(sort: "change", dir: "asc")
+
+    assert_select "nav.pagy a[href*='page=2'][href*='sort=change'][href*='dir=asc']"
+  end
+
+  private
+
+  def product_with_readings(code, *prices, title: "B0SORT")
+    product = Product.create!(title: title, source_url: "https://www.amazon.com.mx/dp/#{code}")
+    prices.each_with_index do |cents, i|
+      product.price_observations.create!(price_cents: cents, currency: "MXN", observed_at: Time.utc(2026, 12, 1, 10 + i))
+    end
+    product
+  end
 end

@@ -21,6 +21,14 @@
     @apply flex items-center gap-2 text-sm font-semibold text-ink underline focus:outline-none focus:ring-2 focus:ring-accent;
   }
 
+  .sort-link {
+    @apply text-sm font-medium text-ink/70 underline hover:text-ink focus:outline-none focus:ring-2 focus:ring-accent;
+  }
+
+  .sort-link[aria-current="true"] {
+    @apply font-semibold text-ink no-underline;
+  }
+
   .card {
     @apply flex flex-col gap-3 rounded-lg border border-ink/10 bg-surface p-4;
   }

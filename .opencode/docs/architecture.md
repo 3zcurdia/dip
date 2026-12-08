@@ -40,6 +40,7 @@ Current state (what is built):
 | Target-price alerts (in-app) | building (003 in progress) |
 | Tracking management (edit, pause, remove) | built |
 | Wish-list import (paste a public wish list URL) | built |
+| Product list sorting (price change default, plus price, title, newest) | built |
 
 Keep this table honest. A row flips to `built` in the same change that builds
 it, never before. This product does not charge money, so the table carries no
@@ -170,7 +171,9 @@ where a thing lives.
   `unread_alerts_count` helper the header badge reads; all controllers
   inherit it. `app/controllers/application_controller.rb`.
 - `ApplicationHelper` — the display rules: `format_money` (es-MX style,
-  `$3,299.00`), `format_signed_change`, `format_timestamp` (UTC).
+  `$3,299.00`), `format_signed_change`, `format_timestamp` (UTC),
+  `local_time_tag`, `change_class`, and the `sort_link` product-list sort
+  control (007).
   `app/helpers/application_helper.rb`.
 - `Dip::Application` — Rails application config, `config/application.rb`.
 - `Product` — one tracked product = one amazon.com.mx product URL; owns its
@@ -182,9 +185,13 @@ where a thing lives.
   sweep iterates), its target price (added by 003), its last-check state
   (`last_checked_at`, `last_scrape_failed_at`, `last_scrape_error`, added by
   002) and `pending?` — no check recorded and no observation yet, the window
-  between add and the first background read (001 D6). Hard delete cascades to
+  between add and the first background read (001 D6). `sorted_by(sort,
+  direction)` orders the list by a whitelisted field (change, price, title,
+  newest) for `products#index` (007). Hard delete cascades to
   observations and alerts.
-  `app/models/product.rb` (built by 001, extended by 002, 003, and 004).
+  `app/models/product.rb` (built by 001, extended by 002, 003, 004 and 007;
+  007 adds the `sorted_by`/`SORT_FIELDS`/`default_sort_direction` sort
+  surface).
 - `PriceObservation` — one timestamped price reading of a product (integer
   minor units + currency). A product's price history is its ordered
   observations, and a run of consecutive readings at one price keeps at most

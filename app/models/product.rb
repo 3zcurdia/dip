@@ -7,6 +7,38 @@ class Product < ApplicationRecord
   # The sweep iterates this: active products in a stable checking order.
   scope :checkable, -> { where(status: "active").order(id: :asc) }
 
+  # The sort keys the products list accepts; the controller and the sort links
+  # share this whitelist.
+  SORT_FIELDS = %w[change price title newest].freeze
+
+  # Contract: returns the tracked products ordered by `sort` in `direction`.
+  # "newest" orders by created_at in `direction` (desc = newest first); "price"
+  # and "change" order by a SQL expression over the product's observations;
+  # "title" orders case-insensitively. Every field is tied off with id in the
+  # same direction so equal values keep a stable order. Returns an
+  # ActiveRecord::Relation.
+  scope :sorted_by, ->(sort, direction) {
+    dir = direction.to_s == "desc" ? :desc : :asc
+
+    if sort.to_s == "newest"
+      order(created_at: dir, id: dir)
+    else
+      expression =
+        case sort.to_s
+        when "price" then Arel.sql(latest_price_sql)
+        when "title" then Arel.sql("LOWER(products.title)")
+        else Arel.sql(price_change_sql)
+        end
+      order(expression.public_send(dir), id: :asc)
+    end
+  }
+
+  # Contract: the first-click direction of a sort field — "desc" only for
+  # "newest", "asc" otherwise. Raises nothing.
+  def self.default_sort_direction(sort)
+    sort.to_s == "newest" ? "desc" : "asc"
+  end
+
   # Rails applies this on assignment and before validation.
   normalizes :source_url, with: ->(source_url) { Product.normalize_url(source_url) if source_url.present? }
 
@@ -186,5 +218,21 @@ class Product < ApplicationRecord
 
   def target_text_is_positive_price
     errors.add(:target_text, "must be a positive price") if @target_text_invalid
+  end
+
+  def self.latest_price_sql
+    "COALESCE((SELECT po.price_cents FROM price_observations po " \
+      "WHERE po.product_id = products.id " \
+      "ORDER BY po.observed_at DESC, po.id DESC LIMIT 1), 0)"
+  end
+
+  def self.earliest_price_sql
+    "COALESCE((SELECT po.price_cents FROM price_observations po " \
+      "WHERE po.product_id = products.id " \
+      "ORDER BY po.observed_at ASC, po.id ASC LIMIT 1), 0)"
+  end
+
+  def self.price_change_sql
+    "(#{latest_price_sql} - #{earliest_price_sql})"
   end
 end

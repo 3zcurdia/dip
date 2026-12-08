@@ -12,6 +12,12 @@
   <p class="muted">No products tracked yet. <%= link_to "Add an amazon.com.mx product", new_product_path, class: "link" %> or <%= link_to "import a wish list", new_imports_path, class: "link" %> to start watching prices.</p>
 <% else %>
   <%= turbo_stream_from "products" %>
+  <nav aria-label="Sort products" class="flex flex-wrap gap-2">
+    <%= sort_link "change", "Price change" %>
+    <%= sort_link "price", "Current price" %>
+    <%= sort_link "title", "Title" %>
+    <%= sort_link "newest", "Newest" %>
+  </nav>
   <ul id="products" class="flex flex-col gap-4">
     <%= render partial: "products/product", collection: @products, as: :product %>
   </ul>

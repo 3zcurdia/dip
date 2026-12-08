@@ -1,10 +1,13 @@
 class ProductsController < ApplicationController
   before_action :set_product, only: [ :show, :edit, :update, :pause, :resume, :destroy ]
 
-  # Contract: the tracked products list, newest first, one page of the pagy
+  # Contract: the tracked products list, sorted by the whitelisted @sort/@dir
+  # (default: price change ascending, biggest drop first), one page of the pagy
   # default (20) at a time; @pagy carries the navigation for it.
   def index
-    @products = Product.ordered.includes(:price_observations, :alerts)
+    @sort = params[:sort].presence_in(Product::SORT_FIELDS) || "change"
+    @dir = params[:dir].presence_in(%w[asc desc]) || "asc"
+    @products = Product.sorted_by(@sort, @dir).includes(:price_observations, :alerts)
     @pagy, @products = pagy(:offset, @products)
   end
 

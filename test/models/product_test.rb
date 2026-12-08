@@ -217,6 +217,57 @@ class ProductTest < ActiveSupport::TestCase
     refute Alert.exists?(alert.id)
   end
 
+  test "sorted_by change ascending puts the biggest drop first" do
+    drop = product_with_readings("B0SORT01", 400_000, 300_000)
+    flat = product_with_readings("B0SORT02", 150_000)
+    hike = product_with_readings("B0SORT03", 100_000, 200_000)
+
+    assert_equal [ drop.id, flat.id, hike.id ], Product.where(id: [ drop.id, flat.id, hike.id ]).sorted_by("change", "asc").pluck(:id)
+  end
+
+  test "sorted_by change descending puts the biggest hike first" do
+    drop = product_with_readings("B0SORT04", 400_000, 300_000)
+    hike = product_with_readings("B0SORT05", 100_000, 200_000)
+
+    assert_equal [ hike.id, drop.id ], Product.where(id: [ hike.id, drop.id ]).sorted_by("change", "desc").pluck(:id)
+  end
+
+  test "sorted_by change treats a single reading as zero change" do
+    pending = Product.create!(title: "B0SORT06", source_url: "https://www.amazon.com.mx/dp/B0SORT06")
+    single = product_with_readings("B0SORT07", 150_000)
+    drop = product_with_readings("B0SORT08", 400_000, 300_000)
+
+    assert_equal [ drop.id, pending.id, single.id ], Product.where(id: [ drop.id, pending.id, single.id ]).sorted_by("change", "asc").pluck(:id)
+  end
+
+  test "sorted_by price ascending puts the cheapest current price first" do
+    cheap = product_with_readings("B0SORT09", 100_000)
+    pricey = product_with_readings("B0SORT10", 500_000)
+
+    assert_equal [ cheap.id, pricey.id ], Product.where(id: [ cheap.id, pricey.id ]).sorted_by("price", "asc").pluck(:id)
+  end
+
+  test "sorted_by title ascending sorts alphabetically ignoring case" do
+    b = product_with_readings("B0SORT11", 100_000, title: "Banana")
+    a = product_with_readings("B0SORT12", 100_000, title: "apple")
+
+    assert_equal [ a.id, b.id ], Product.where(id: [ a.id, b.id ]).sorted_by("title", "asc").pluck(:id)
+  end
+
+  test "sorted_by newest keeps newest first" do
+    older = product_with_readings("B0SORT13", 100_000)
+    newer = product_with_readings("B0SORT14", 100_000)
+
+    assert_equal [ newer.id, older.id ], Product.where(id: [ newer.id, older.id ]).sorted_by("newest", "desc").pluck(:id)
+  end
+
+  test "default_sort_direction is desc only for newest" do
+    assert_equal "asc", Product.default_sort_direction("change")
+    assert_equal "asc", Product.default_sort_direction("price")
+    assert_equal "asc", Product.default_sort_direction("title")
+    assert_equal "desc", Product.default_sort_direction("newest")
+  end
+
   private
 
   # SQLite stores datetime columns with microsecond precision, so trim the
@@ -224,6 +275,14 @@ class ProductTest < ActiveSupport::TestCase
   def current_time_usec
     now = Time.current.utc
     now.change(usec: now.usec)
+  end
+
+  def product_with_readings(code, *prices, title: "B0SORT")
+    product = Product.create!(title: title, source_url: "https://www.amazon.com.mx/dp/#{code}")
+    prices.each_with_index do |cents, i|
+      product.price_observations.create!(price_cents: cents, currency: "MXN", observed_at: Time.utc(2026, 12, 1, 10 + i))
+    end
+    product
   end
 
   test "store_url returns only https URLs" do

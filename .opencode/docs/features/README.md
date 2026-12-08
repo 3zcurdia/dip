@@ -65,6 +65,7 @@ where it is:
 | [`004-manage-tracking.md`](004-manage-tracking.md) | [`../builds/004-manage-tracking.md`](../builds/004-manage-tracking.md) | done | Edit a product's target price, pause or resume tracking, remove a product |
 | [`005-import-wish-list.md`](005-import-wish-list.md) | [`../builds/005-import-wish-list.md`](../builds/005-import-wish-list.md) | done | Paste a public amazon.com.mx wish list URL and a background job turns every unpurchased item — from every page — into a tracked product that is read independently and appears like a hand-added one |
 | [`006-compact-price-history.md`](006-compact-price-history.md) | [`../builds/006-compact-price-history.md`](../builds/006-compact-price-history.md) | done | Keep only the first and last reading of each run of same-price readings, so an unchanged price stops growing the history while every price change is still captured |
+| [`007-sort-products.md`](007-sort-products.md) | [`../builds/007-sort-products.md`](../builds/007-sort-products.md) | done | Sort the products list by price change (default: biggest drop first), current price, title, or newest |
 
 The build docs for 001–006 are as-built records: the features were built before
 the split reached this project, so each build doc documents the code as it

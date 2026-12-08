@@ -48,4 +48,16 @@ module ApplicationHelper
     else "text-ink/70"
     end
   end
+
+  # A sort header link for the products list. `key` is one of
+  # Product::SORT_FIELDS. The active field toggles its direction and is marked
+  # aria-current; an inactive field activates with its default direction.
+  # Returns an <a> to products_path carrying sort and dir.
+  def sort_link(key, label)
+    active = @sort == key
+    dir = active ? (@dir == "asc" ? "desc" : "asc") : Product.default_sort_direction(key)
+    arrow = active ? (@dir == "asc" ? " ▲" : " ▼") : ""
+    link_to label + arrow, products_path(sort: key, dir: dir),
+      class: "sort-link", "aria-current": active ? "true" : nil
+  end
 end
