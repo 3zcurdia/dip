@@ -18,4 +18,30 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal "2026-11-25 09:00:00 UTC", format_timestamp(Time.utc(2026, 11, 25, 9))
     assert_equal "—", format_timestamp(nil)
   end
+
+  test "local_time_tag carries the UTC instant for the frontend local_time controller" do
+    tag = local_time_tag(Time.utc(2026, 11, 25, 9))
+    node = Nokogiri::HTML.fragment(tag).at_css("time")
+
+    assert_equal "2026-11-25T09:00:00Z", node["datetime"]
+    assert_equal "local-time", node["data-controller"]
+    assert_equal "datetime", node["data-local-time-format-value"]
+    # Without JavaScript the page still reads the unambiguous UTC string.
+    assert_equal "2026-11-25 09:00:00 UTC", node.text
+    assert_nil node["data-local-time-prefix-value"]
+  end
+
+  test "local_time_tag takes a local format and a prefix for chart tooltips" do
+    node = Nokogiri::HTML.fragment(
+      local_time_tag(Time.utc(2026, 11, 25, 9), format: "short-seconds", prefix: "$3,499.00")
+    ).at_css("time")
+
+    assert_equal "short-seconds", node["data-local-time-format-value"]
+    assert_equal "$3,499.00", node["data-local-time-prefix-value"]
+    assert_equal "$3,499.00 — 2026-11-25 09:00:00 UTC", node.text
+  end
+
+  test "local_time_tag renders a dash with no element when the time is missing" do
+    assert_equal "—", local_time_tag(nil)
+  end
 end

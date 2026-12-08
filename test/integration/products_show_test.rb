@@ -31,6 +31,29 @@ class ProductsShowTest < ActionDispatch::IntegrationTest
     assert_select "#price-history > li:last-child", /\$3,299\.00\s+2026-11-25 10:00:00 UTC/
   end
 
+  test "GET /products/:id hands the browser the UTC instants to render in local time" do
+    get product_url(@watch)
+
+    assert_response :success
+    # Every capture lists a <time> the local_time controller rewrites with the
+    # browser's own timezone; the UTC string stays as the no-JS fallback.
+    assert_select "#price-history time[data-controller=?]", "local-time", count: 2
+    assert_select "#price-history time[datetime=?]", "2026-11-25T09:00:00Z", count: 1
+    assert_select "#price-history time[datetime=?]", "2026-11-25T10:00:00Z", count: 1
+    assert_select "#price-history time[data-local-time-format-value=?]", "datetime", count: 2
+  end
+
+  test "GET /products/:id hands the browser the chart's UTC instants to render in local time" do
+    get product_url(@watch)
+
+    assert_response :success
+    assert_select "#price-chart svg > text[data-controller=?]", "local-time", count: 4
+    assert_select "#price-chart svg > text[data-local-time-format-value=?]", "short", count: 4
+    assert_select "#price-chart g title[data-controller=?]", "local-time", count: 2
+    assert_select "#price-chart g title[data-local-time-utc-value=?]", "2026-11-25T09:00:00Z", count: 1
+    assert_select "#price-chart g title[data-local-time-prefix-value=?]", "$3,499.00", count: 1
+  end
+
   test "GET /products/:id shows failure notice when last scrape failed" do
     @failing.record_failure!(message: "Scrape failed: the product page could not be read.")
 
@@ -41,6 +64,7 @@ class ProductsShowTest < ActionDispatch::IntegrationTest
       assert_select "p", "Last check failed"
       assert_select "p", "Scrape failed: the product page could not be read."
       assert_select "p", /Last checked: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC/
+      assert_select "p time[data-controller=?]", "local-time", count: 1
     end
     assert_select "main p", "$1,599.00"
   end

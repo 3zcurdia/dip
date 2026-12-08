@@ -31,9 +31,22 @@ class PriceChartHelperTest < ActionView::TestCase
     assert_equal series.size, chart[:polyline].split.size
     assert chart[:y_ticks].any? { |tick| tick[:label] == "$3,400.00" }
     assert chart[:x_ticks].all? { |tick| tick[:label].match?(/\A\d{2} \w{3} \d{2}:\d{2} UTC\z/) }
+    # Every tick also ships the instant and the local shape the frontend writes.
+    assert_equal %w[short short short short], chart[:x_ticks].map { |tick| tick[:format] }
+    assert_equal %w[2026-11-25T09:00:00Z 2026-11-25T09:20:00Z 2026-11-25T09:40:00Z 2026-11-25T10:00:00Z],
+      chart[:x_ticks].map { |tick| tick[:utc] }
     assert_equal 4, chart[:x_ticks].size
     assert_equal "start", chart[:x_ticks].first[:anchor]
     assert_equal "end", chart[:x_ticks].last[:anchor]
+  end
+
+  test "carries the UTC instant and the price prefix on every reading's tooltip" do
+    chart = price_chart(observations: series)
+
+    assert_equal [ "2026-11-25T09:00:00Z", "2026-11-25T10:00:00Z" ], chart[:points].map { |point| point[:utc] }
+    assert_equal [ "$3,499.00", "$3,299.00" ], chart[:points].map { |point| point[:prefix] }
+    assert_equal [ "$3,499.00 — 2026-11-25 09:00:00 UTC", "$3,299.00 — 2026-11-25 10:00:00 UTC" ],
+      chart[:points].map { |point| point[:title] }
   end
 
   test "summarizes the series in the aria label" do
@@ -68,6 +81,8 @@ class PriceChartHelperTest < ActionView::TestCase
     assert_equal 1, chart[:points].size
     assert_in_delta (chart[:plot_left] + chart[:plot_right]) / 2.0, chart[:points].first[:x], 0.001
     assert_equal 1, chart[:x_ticks].size
+    assert_equal "short-seconds", chart[:x_ticks].first[:format]
+    assert_equal "2026-11-25T10:00:00Z", chart[:x_ticks].first[:utc]
     assert_equal "Single price reading of $3,299.00 at 2026-11-25 10:00:00 UTC.", chart[:aria_label]
     # A flat domain still gets a padded band and readable money ticks.
     assert chart[:points].first[:y].between?(chart[:plot_top], chart[:plot_bottom])
@@ -92,6 +107,7 @@ class PriceChartHelperTest < ActionView::TestCase
     chart = price_chart(observations: readings)
 
     assert chart[:x_ticks].all? { |tick| tick[:label].match?(/\d{2}:\d{2}:\d{2} UTC\z/) }
+    assert chart[:x_ticks].all? { |tick| tick[:format] == "short-seconds" }
     assert_equal 4, chart[:x_ticks].map { |tick| tick[:label] }.uniq.size
   end
 

@@ -21,6 +21,15 @@ class AlertsTest < ActionDispatch::IntegrationTest
     assert_select "#alerts li p", /Reached the target: \$2,799\.00 \(target \$3,000\.00\)/
   end
 
+  test "GET /alerts hands the browser the UTC instants to render in local time" do
+    get alerts_url
+
+    assert_response :success
+    assert_select "#alerts > li time[data-controller=?]", "local-time", count: 3
+    assert_select "#alerts > li time[datetime=?]", "2026-11-25T10:05:00Z", count: 2
+    assert_select "#alerts > li time[datetime=?]", "2026-11-25T09:05:00Z", count: 1
+  end
+
   test "GET /alerts marks viewed alerts read and clears the badge" do
     assert_equal 2, Alert.unread.count
 

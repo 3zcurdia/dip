@@ -17,10 +17,15 @@ module PriceChartHelper
   # timestamps). `target_cents` nil draws no target line. Returns nil when
   # there are no observations, otherwise a hash with:
   #   :width, :height, :plot_left/right/top/bottom — canvas and plot box
-  #   :y_ticks / :x_ticks — [{ y:, x:, label:, anchor: }] tick positions
+  #   :y_ticks / :x_ticks — [{ y:, x:, label:, anchor: }] tick positions;
+  #             every tick also carries :utc (ISO 8601) and :format (short |
+  #             short-seconds) so the local_time controller can re-render it
+  #             in the viewer's timezone
   #   :polyline — points string for the price line
-  #   :points — [{ x:, y:, title:, hit: }] one entry per observation,
-  #             hit true when the price is at or below the target
+  #   :points — [{ x:, y:, title:, utc:, prefix:, hit: }] one entry per
+  #             observation; title is the UTC fallback text, utc the instant
+  #             and prefix the price the tooltip puts in front of it; hit is
+  #             true when the price is at or below the target
   #   :target — { y:, label: } of the target line, or nil
   #   :aria_label — one-sentence text summary of the series
   # Raises nothing.
@@ -36,9 +41,12 @@ module PriceChartHelper
     x_of = x_positions(observations, box)
 
     points = observations.each_with_index.map do |observation, index|
+      money = format_money(observation.price_cents, observation.currency)
       { x: x_of[index].round(1),
         y: y_of.call(observation.price_cents).round(1),
-        title: "#{format_money(observation.price_cents, observation.currency)} — #{format_timestamp(observation.observed_at)}",
+        title: "#{money} — #{format_timestamp(observation.observed_at)}",
+        utc: observation.observed_at.utc.iso8601,
+        prefix: money,
         hit: target_cents.present? && observation.price_cents <= target_cents }
     end
 
@@ -94,23 +102,38 @@ module PriceChartHelper
     baseline = box[:bottom] + 16
     first = observations.first.observed_at
     span = observations.last.observed_at - first
-    return [ { x: (box[:left] + box[:width] / 2.0).round(1), y: baseline, label: chart_time_label(first, span), anchor: "middle" } ] unless span.positive?
+    return [ time_tick(box[:left] + box[:width] / 2.0, baseline, first, span, "middle") ] unless span.positive?
 
     count = 4
     Array.new(count) do |index|
       fraction = index / (count - 1.0)
-      { x: (box[:left] + fraction * box[:width]).round(1),
-        y: baseline,
-        label: chart_time_label(first + (span * fraction).round, span),
-        anchor: index.zero? ? "start" : (index == count - 1 ? "end" : "middle") }
+      anchor = index.zero? ? "start" : (index == count - 1 ? "end" : "middle")
+      time_tick(box[:left] + fraction * box[:width], baseline, first + (span * fraction).round, span, anchor)
     end
+  end
+
+  # Contract: one x-axis tick at pixel `x` for `time` — the UTC label as the
+  # no-JavaScript fallback plus the instant and the local shape the frontend
+  # local_time controller writes. Raises nothing.
+  def time_tick(x, y, time, span, anchor)
+    { x: x.round(1),
+      y: y,
+      label: chart_time_label(time, span),
+      utc: time.utc.iso8601,
+      format: seconds_on_ticks?(span) ? "short-seconds" : "short",
+      anchor: anchor }
   end
 
   # Contract: "25 Nov 09:00 UTC", or with seconds when the chart's whole
   # span is shorter than five minutes. Raises nothing.
   def chart_time_label(time, span)
-    format = span < 300 ? "%d %b %H:%M:%S UTC" : "%d %b %H:%M UTC"
-    time.utc.strftime(format)
+    time.utc.strftime(seconds_on_ticks?(span) ? "%d %b %H:%M:%S UTC" : "%d %b %H:%M UTC")
+  end
+
+  # Contract: true when the chart's whole span is shorter than five minutes,
+  # so ticks carry seconds and no two read alike. Raises nothing.
+  def seconds_on_ticks?(span)
+    span < 300
   end
 
   # Contract: up to five "nice" money values (steps of 1, 2, 5 × 10^n)

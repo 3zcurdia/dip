@@ -18,11 +18,27 @@ module ApplicationHelper
     amount
   end
 
-  # "2026-11-25 09:00:00 UTC", or "—" when nil.
+  # "2026-11-25 09:00:00 UTC", or "—" when nil. This is the no-JavaScript
+  # fallback: the visible local time is written by the local_time controller.
   def format_timestamp(time)
     return "—" if time.nil?
 
     time.utc.strftime("%Y-%m-%d %H:%M:%S UTC")
+  end
+
+  # A <time> element carrying the UTC instant so the frontend local_time
+  # controller can re-render it in the viewer's own timezone (the browser's
+  # OS timezone). The text stays the UTC string, so a browser without
+  # JavaScript still reads an unambiguous timestamp. `format` picks the local
+  # shape the controller writes (datetime | short | short-seconds); `prefix`
+  # puts text in front of the time, as chart tooltips do with a price.
+  # Returns "—" when nil.
+  def local_time_tag(time, format: "datetime", prefix: nil)
+    return format_timestamp(time) if time.nil?
+
+    text = prefix ? "#{prefix} — #{format_timestamp(time)}" : format_timestamp(time)
+    time_tag(time.utc, text,
+      data: { controller: "local-time", local_time_format_value: format, local_time_prefix_value: prefix }.compact)
   end
 
   # A price drop is good news (accent); a rise is danger; no change is muted.

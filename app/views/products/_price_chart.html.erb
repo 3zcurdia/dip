@@ -17,7 +17,8 @@
       <%# X axis with time ticks %>
       <line x1="<%= chart[:plot_left] %>" y1="<%= chart[:plot_bottom] %>" x2="<%= chart[:plot_right] %>" y2="<%= chart[:plot_bottom] %>" class="stroke-ink/30" />
       <% chart[:x_ticks].each do |tick| %>
-        <text x="<%= tick[:x] %>" y="<%= tick[:y] %>" text-anchor="<%= tick[:anchor] %>" class="fill-ink/70" font-size="11"><%= tick[:label] %></text>
+        <text x="<%= tick[:x] %>" y="<%= tick[:y] %>" text-anchor="<%= tick[:anchor] %>" class="fill-ink/70" font-size="11"
+              data-controller="local-time" data-local-time-utc-value="<%= tick[:utc] %>" data-local-time-format-value="<%= tick[:format] %>"><%= tick[:label] %></text>
       <% end %>
 
       <%# Target price line, labeled at its right end %>
@@ -36,7 +37,8 @@
             <circle cx="<%= point[:x] %>" cy="<%= point[:y] %>" r="7.5" fill="none" class="stroke-danger" stroke-width="2" />
           <% end %>
           <circle cx="<%= point[:x] %>" cy="<%= point[:y] %>" r="4" class="fill-accent" />
-          <title><%= point[:title] %></title>
+          <title data-controller="local-time" data-local-time-utc-value="<%= point[:utc] %>"
+                 data-local-time-format-value="datetime" data-local-time-prefix-value="<%= point[:prefix] %>"><%= point[:title] %></title>
         </g>
       <% end %>
     </svg>

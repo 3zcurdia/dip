@@ -16,7 +16,7 @@
           Reached the target: <%= format_money(alert.price_cents, alert.currency) %>
           (target <%= format_money(alert.target_cents, alert.currency) %>)
         </p>
-        <p class="text-sm muted"><%= format_timestamp(alert.created_at) %></p>
+        <p class="text-sm muted"><%= local_time_tag(alert.created_at) %></p>
       </li>
     <% end %>
   </ul>

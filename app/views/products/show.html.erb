@@ -25,7 +25,7 @@
   <div role="alert" class="rounded-lg border border-danger/30 bg-surface p-4 text-danger">
     <p class="font-semibold">Last check failed</p>
     <p class="text-sm"><%= @product.last_scrape_error %></p>
-    <p class="text-sm muted">Last checked: <%= format_timestamp(@product.last_checked_at) %> — keeping the last known price.</p>
+    <p class="text-sm muted">Last checked: <%= local_time_tag(@product.last_checked_at) %> — keeping the last known price.</p>
   </div>
 <% end %>
 
@@ -59,7 +59,7 @@
       <% @page_observations.each do |observation| %>
         <li class="flex items-center justify-between rounded-lg border border-ink/10 bg-surface px-4 py-2">
           <span class="font-medium text-ink"><%= format_money(observation.price_cents, observation.currency) %></span>
-          <span class="text-sm muted"><%= format_timestamp(observation.observed_at) %></span>
+          <span class="text-sm muted"><%= local_time_tag(observation.observed_at) %></span>
         </li>
       <% end %>
     </ol>
