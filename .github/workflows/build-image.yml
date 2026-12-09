@@ -18,7 +18,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Set up QEMU (for the arm64 half of the multi-arch build)
+      - name: Set up QEMU (for the arm64 halves of the multi-arch builds)
         uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
@@ -62,12 +62,11 @@ jobs:
             type=sha,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
 
-      # Chrome for Testing ships no linux/arm64 build, so this image is amd64 only.
       - name: Build and push nojx image
         uses: docker/build-push-action@v7
         with:
           context: ./nojx
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.nojx-meta.outputs.tags }}
           labels: ${{ steps.nojx-meta.outputs.labels }}

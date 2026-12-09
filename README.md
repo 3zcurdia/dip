@@ -31,8 +31,10 @@ Registry as `ghcr.io/3zcurdia/dip:main`. Every successful build also publishes
 
 The scraper runs in its own container, published as
 `ghcr.io/3zcurdia/dip-nojx:main` (the `nojx/` directory wraps the published
-`ghcr.io/3zcurdia/nojx` image in a small HTTP server). Both containers must run
-on the same Docker network; the app reaches the scraper at `http://nojx:3000`.
+`ghcr.io/3zcurdia/nojx` image in a small HTTP server). Both images are
+multi-architecture (`linux/amd64` and `linux/arm64`), so Docker selects the
+right one for the host. Both containers must run on the same Docker network;
+the app reaches the scraper at `http://nojx:3000`.
 
 ### Portainer
 
@@ -70,7 +72,6 @@ services:
 
   nojx:
     image: ghcr.io/3zcurdia/dip-nojx:main
-    platform: linux/amd64            # Chrome for Testing has no linux/arm64 build
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

@@ -20,7 +20,6 @@ services:
   nojx:
     build: ./nojx
     image: dip-nojx
-    platform: linux/amd64 # Chrome for Testing ships no linux/arm64 build
     restart: unless-stopped
     # Loopback-only host port so `bin/dev` outside Docker can set
     # NOJX_URL=http://localhost:3001; the app uses http://nojx:3000.

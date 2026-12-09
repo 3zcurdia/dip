@@ -1,6 +1,8 @@
-# HTTP wrapper around the published nojx image' CLI. The base image carries
-# Chrome (default engine) plus Lightpanda; set NOJX_FAST=1 to use Lightpanda.
-FROM ghcr.io/3zcurdia/nojx:latest
+# HTTP wrapper around the published nojx image's CLI. The base image carries
+# Chrome/Chromium (default engine) plus Lightpanda; set NOJX_FAST=1 to use
+# Lightpanda. NOJX_IMAGE can override the base for local multi-arch testing.
+ARG NOJX_IMAGE=ghcr.io/3zcurdia/nojx:latest
+FROM ${NOJX_IMAGE}
 
 USER root
 COPY server.js /app/server.js

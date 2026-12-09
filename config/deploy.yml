@@ -104,8 +104,8 @@ accessories:
     host: 192.168.0.1
     # No published port: network-only, reached at http://dip-nojx:3000.
     # Build and push the image before deploying:
-    #   docker build --platform linux/amd64 -t localhost:5555/dip-nojx ./nojx
-    #   docker push localhost:5555/dip-nojx
+    #   docker buildx build --platform linux/amd64 --push -t localhost:5555/dip-nojx ./nojx
+    # Use linux/arm64 when the Kamal server is arm64.
 #
 # Other accessory examples:
 #   db:
