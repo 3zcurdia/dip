@@ -4,7 +4,7 @@ Rails 8.1 app "dip": SQLite, classic server-rendered ERB views on Hotwire (impor
 
 ## Toolchain quirks
 
-- Ruby is pinned to **4.0.10** in `Gemfile`, `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` — all four agree; change them together or not at all.
+- Ruby is pinned to **4.1.0** in `Gemfile`, `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` — all four agree; change them together or not at all.
 - `mise.toml` loads env vars from `.env` (`_.file = ".env"`); `.env` is gitignored and not required to run tests.
 - Views are plain ERB in `app/views/<controller>/<action>.html.erb`, with partials for repeated markup (`products/_product`, `_price`, `_thumbnail`, `_form`; `imports/_form`; `layouts/_site_header`, `_flash`). Pages: products list (`/`, `/products`), `products/new`, `products/:id`, `products/:id/edit`, `import/new` (`ImportsController`, singular `resource :import`) and `alerts`. Display formatting (money, change, timestamps) lives in `ApplicationHelper`.
 - Timestamps render in the **viewer's local time**: `ApplicationHelper#local_time_tag` emits a `<time datetime="…Z">` holding the UTC instant and the UTC string as the no-JS fallback, and the Stimulus controller `app/javascript/controllers/local_time_controller.js` (`data-controller="local-time"`, values `utc`/`format`/`prefix`) rewrites it with the browser/OS timezone on connect. The chart does the same via `data-local-time-*` on each x-axis `<text>` and point `<title>` (`PriceChartHelper` ships `utc`/`format`/`prefix` alongside the UTC fallback `label`/`title`); the SVG `aria-label` summary stays server-rendered UTC.

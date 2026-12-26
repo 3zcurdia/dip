@@ -63,7 +63,7 @@ rows in the same change.
 
 | # | Question | Resolved by |
 | --- | --- | --- |
-| 1 | ~~Ruby pin drift~~ — resolved by 000 (2026-11-24): `Gemfile`, `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` all name 4.0.10 | `000-project-setup.md` §5 step 1 (done) |
+| 1 | ~~Ruby pin drift~~ — resolved by 000 (2026-11-24): `Gemfile`, `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` all name 4.1.0 | `000-project-setup.md` §5 step 1 (done) |
 | 2 | ~~`nojx` in production~~ — resolved by 000 (2026-11-24); revised 2026-12-08: the scraper is extracted into its own container (`nojx/`, `FROM ghcr.io/3zcurdia/nojx:latest`, Chrome engine) that the app reaches over HTTP at `NOJX_URL`; the app image ships no Node runtime, no Chrome libraries and no Puppeteer cache (Node remains only for the Tailwind build) | `000-project-setup.md` §2.10 (superseded); `nojx/server.js` and `nojx/Dockerfile` |
 | 3 | ~~Price-check cadence~~ — resolved by 002 (2026-11-26): hourly at minute 7 with a 5-second sleep between scrapes (pacing), one single sweep over `Product.checkable` rather than per-product fan-out | `002-price-checks.md` §2.1 (E2, E3) |
 | 4 | Alert semantics: one alert per target hit or per drop, and how an alert re-arms | `003-target-alerts.md`, at plan time |
@@ -72,7 +72,7 @@ rows in the same change.
 
 ## 2. Stack
 
-- **Ruby 4.0.10**, pinned in `Gemfile`, `mise.toml`, `.ruby-version` and
+- **Ruby 4.1.0**, pinned in `Gemfile`, `mise.toml`, `.ruby-version` and
   `Dockerfile`'s `ARG RUBY_VERSION` — all four agree as of 000 (see §1.2 #1).
   Change the pins together or not at all.
 - **Rails ~> 8.1** (8.1.4.1 installed), `config.load_defaults 8.1`.

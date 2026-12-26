@@ -120,7 +120,7 @@ first feature, and the skeleton is the starting point.
 
 1. **The Ruby version lives in four places and all four agree.** `Gemfile`,
    `mise.toml`, `.ruby-version` and the `Dockerfile` `ARG RUBY_VERSION` must
-   all read `4.0.10`. Tell: `grep -n "4.0.10" .ruby-version Gemfile mise.toml
+   all read `4.1.0`. Tell: `grep -n "4.1.0" .ruby-version Gemfile mise.toml
    Dockerfile` prints four lines.
 2. **Built CSS is not checked in.** `app/assets/builds/*` is gitignored except
    `.keep`. Tell: `git status --short` never lists
@@ -151,7 +151,7 @@ Check these before step 1. If one fails, stop and report. Do not fix it.
 | --- | --- | --- |
 | Clean working tree | `git status --short` | empty output |
 | Rails skeleton present | `test -f Gemfile && test -f config/application.rb && test -f bin/rails` | exit 0 |
-| Ruby on the path | `ruby -v` | prints `ruby 4.0.10` |
+| Ruby on the path | `ruby -v` | prints `ruby 4.1.0` |
 | Node on the path | `node -v` | prints `v26.10.0` |
 | Yarn on the path | `yarn -v` | prints `1.22.22` |
 | Base is green | `bin/rails test` | exit 0, summary reads `0 failures, 0 errors` |
@@ -166,36 +166,36 @@ Check these before step 1. If one fails, stop and report. Do not fix it.
 - edit `.ruby-version`
 - edit `mise.toml`
 - edit `Dockerfile` — the `ARG RUBY_VERSION` line
-- edit `Gemfile` — the `ruby` line, only if it does not read `4.0.10`
+- edit `Gemfile` — the `ruby` line, only if it does not read `4.1.0`
 
 **Do:**
 1. Write `.ruby-version` with this exact single line and a trailing newline:
 
 ```
-ruby-4.0.10
+ruby-4.1.0
 ```
 
 2. Write `mise.toml` with these exact contents:
 
 ```toml
 [tools]
-ruby = "4.0.10"
+ruby = "4.1.0"
 
 [env]
 _.file = ".env"
 ```
 
 3. In `Dockerfile`, change the line `ARG RUBY_VERSION=4.0.7` to
-   `ARG RUBY_VERSION=4.0.10`. If the line already reads `4.0.10`, leave it.
-4. In `Gemfile`, confirm the line `ruby "4.0.10"` exists. If it reads any other
-   version, replace it with `ruby "4.0.10"`.
+   `ARG RUBY_VERSION=4.1.0`. If the line already reads `4.1.0`, leave it.
+4. In `Gemfile`, confirm the line `ruby "4.1.0"` exists. If it reads any other
+   version, replace it with `ruby "4.1.0"`.
 
-**Validate:** `grep -n "4.0.10" .ruby-version Gemfile mise.toml Dockerfile`
+**Validate:** `grep -n "4.1.0" .ruby-version Gemfile mise.toml Dockerfile`
 
-**Expect:** exactly four lines, one per file, each containing `4.0.10`:
-`.ruby-version:1:ruby-4.0.10`, `Gemfile:3:ruby "4.0.10"`,
-`mise.toml:2:ruby = "4.0.10"`, `Dockerfile:` followed by
-`ARG RUBY_VERSION=4.0.10`.
+**Expect:** exactly four lines, one per file, each containing `4.1.0`:
+`.ruby-version:1:ruby-4.1.0`, `Gemfile:3:ruby "4.1.0"`,
+`mise.toml:2:ruby = "4.1.0"`, `Dockerfile:` followed by
+`ARG RUBY_VERSION=4.1.0`.
 
 **If it fails:** a file is missing or was saved without the change. Re-open it
 and compare against the text above; do not change any other line.
@@ -212,7 +212,7 @@ and compare against the text above; do not change any other line.
 ```ruby
 source "https://rubygems.org"
 
-ruby "4.0.10"
+ruby "4.1.0"
 
 gem "rails", "~> 8.1.4", ">= 8.1.4.1"
 gem "propshaft"
@@ -812,7 +812,7 @@ mapping as the product doc §3, with the exact commands.
 | AC4 | built CSS carries the theme tokens | `grep -c -- "--color-accent" app/assets/builds/application.css` | prints `1` or more |
 | AC5 | nojx smoke call | `node_modules/.bin/nojx https://example.com --scrape '{"title":{"css":"h1","type":"value","value":"text"}}'` | exit 0, one JSON object whose `title` is `Example Domain` |
 | AC6 | full pipeline is green | `bin/ci` | exit 0, every step passed |
-| AC7 | the four Ruby pins agree | `grep -n "4.0.10" .ruby-version Gemfile mise.toml Dockerfile` | four lines, one per file |
+| AC7 | the four Ruby pins agree | `grep -n "4.1.0" .ruby-version Gemfile mise.toml Dockerfile` | four lines, one per file |
 
 The product doc's AC3 names `yarn build` and `app/assets/builds/application.js`
 because it was written for the esbuild frontend. The ERB frontend replaced that

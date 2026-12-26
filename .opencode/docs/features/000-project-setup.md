@@ -23,7 +23,7 @@ Dip must solve the user's price-tracking problem, and today it cannot: it is a
 bare Rails skeleton with no frontend that can render a screen (`inertia_rails`
 is in the Gemfile but unwired, and there is no React), no way to run the `nojx`
 scraper, no recurring schedule, and a Ruby version drift (`Gemfile`/`mise.toml`
-pin 4.0.10, `.ruby-version`/`Dockerfile` say 4.0.7) that breaks production
+pin 4.1.0, `.ruby-version`/`Dockerfile` say 4.0.7) that breaks production
 builds. Feature zero makes the empty project prove each piece works — a page
 renders through Inertia + React, the scraper CLI answers a smoke call, one
 verify command goes green — so features 001–004 land on a foundation instead
@@ -68,7 +68,7 @@ of re-deciding it.
    rubocop, bundler-audit, yarn audit, brakeman, tests, seed replant).
 7. Given `.ruby-version`, `Gemfile`, `mise.toml` and the `Dockerfile`
    `ARG RUBY_VERSION`, when compared, then all four name the same Ruby version
-   (4.0.10).
+   (4.1.0).
 
 ### 1.5 Out of scope
 
@@ -149,10 +149,10 @@ jsbundling/cssbundling pipeline.
 
 ```
 .ruby-version
-  contents: ruby-4.0.10            (was ruby-4.0.7)
+  contents: ruby-4.1.0            (was ruby-4.0.7)
 
 Dockerfile
-  line 11: ARG RUBY_VERSION=4.0.10   (was 4.0.7)
+  line 11: ARG RUBY_VERSION=4.1.0   (was 4.0.7)
   plus the runtime additions written out in §2.10's Dockerfile block
 
 Gemfile
@@ -537,10 +537,10 @@ yet to unit-test.
 Numbered, commit-sized, in dependency order. The builder executes one step at a
 time and runs that step's verify command before moving on.
 
-1. Align the Ruby pin: write `ruby-4.0.10` into `.ruby-version` and change
-   `ARG RUBY_VERSION=4.0.7` to `ARG RUBY_VERSION=4.0.10` in `Dockerfile`
-   -> `grep -n "4.0.10" .ruby-version Gemfile mise.toml Dockerfile` shows one
-   hit per file and `ruby -v` prints 4.0.10   [AC7]
+1. Align the Ruby pin: write `ruby-4.1.0` into `.ruby-version` and change
+   `ARG RUBY_VERSION=4.0.7` to `ARG RUBY_VERSION=4.1.0` in `Dockerfile`
+   -> `grep -n "4.1.0" .ruby-version Gemfile mise.toml Dockerfile` shows one
+   hit per file and `ruby -v` prints 4.1.0   [AC7]
 2. Gemfile: remove the commented bcrypt line (no auth exists), keep
    `jsbundling-rails`/`cssbundling-rails` (the pipeline of record — D9), run
    `bundle install`
@@ -616,7 +616,7 @@ The builder ticks these before reporting done.
 - [x] The built CSS contains `--color-accent` (`yarn build:css` →
       `app/assets/builds/application.css`)   [AC4]
 - [x] The nojx smoke command prints a JSON object on stdout   [AC5]
-- [x] All four Ruby pins name 4.0.10   [AC7]
+- [x] All four Ruby pins name 4.1.0   [AC7]
 - [x] `bin/ci` exits zero   [AC1, AC6] (re-run after the D9 reversal: setup
       with asset builds, rubocop, bundler-audit, yarn audit, brakeman, tests,
       seeds — all passed)
