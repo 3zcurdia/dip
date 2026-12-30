@@ -9,12 +9,18 @@ class FakeNojxTransport
 
   attr_reader :requests
 
+  # A callable run once, in the middle of the next scrape, so a test can
+  # change the world while Prices::Recheck is waiting on the service.
+  attr_writer :during_next_post
+
   def initialize
     @requests = []
   end
 
   def post(endpoint, url:, selectors:)
     @requests << { endpoint: endpoint, url: url, selectors: selectors }
+    hook, @during_next_post = @during_next_post, nil
+    hook&.call
 
     case url
     when /B0FAIL/

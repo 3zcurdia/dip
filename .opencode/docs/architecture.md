@@ -15,6 +15,9 @@ scrapes and `Prices::Recheck` now refreshes title and image. Revised
 D6's deferred first read unchanged. Revised 2026-12-04: Inertia + React +
 esbuild removed; every screen is a server-rendered ERB view on the Hotwire
 stack (importmap + Turbo + Stimulus), Tailwind tokens unchanged.
+Revised 2026-12-15: MCP endpoint added by 008 (`McpController` +
+`app/models/mcp/` registry) — hand-rolled Machina-pattern JSON-RPC at
+`POST /mcp`, both lifecycles stateless, no gem and no auth.
 
 ---
 
@@ -41,6 +44,7 @@ Current state (what is built):
 | Tracking management (edit, pause, remove) | built |
 | Wish-list import (paste a public wish list URL) | built |
 | Product list sorting (price change default, plus price, title, newest) | built |
+| MCP shopping agent access (list/show products, read alerts, recheck before buying) | built |
 
 Keep this table honest. A row flips to `built` in the same change that builds
 it, never before. This product does not charge money, so the table carries no
@@ -100,6 +104,13 @@ rows in the same change.
 - **Auth:** none — Dip has no accounts, no sessions and no sign-in (user
   decision, 2026-11-24). The only boundary is the network: it is self-hosted
   behind Thruster and must not be exposed to the public internet as-is.
+- **MCP endpoint:** hand-rolled Machina-pattern JSON-RPC at `POST /mcp`
+  (`McpController` + `app/models/mcp/` registry) — no gem, no auth, no
+  session. Both the 2026-07-28 sessionless lifecycle (`server/discover`,
+  `tools/list`, `tools/call`) and the 2025-11-25 handshake lifecycle
+  (`initialize`) are served statelessly. Tools: `list_products`,
+  `show_product`, `list_alerts`, `recheck_product` (a synchronous recheck
+  through `Prices::Recheck`; `eligible` gates buying).
 - **Scraping:** the `nojx` service — a thin HTTP wrapper (`nojx/server.js`)
   exposing `POST /scrape` and `GET /health`. In development `bin/dev` runs it on
   port 3001 with the published `nojx` npm package installed under
@@ -244,6 +255,41 @@ where a thing lives.
   run twice; enqueued by `ImportsController#create` (`POST /import`, form
   at `/import/new`), never scheduled.
   `app/jobs/wishlists/import_job.rb` (built by 005).
+- `McpController` — the MCP HTTP boundary: one JSON-RPC 2.0 object per
+  `POST /mcp` (plus `GET`/`DELETE /mcp` → 405), stateless, no session,
+  or token (API controller, deliberately not `ApplicationController`).
+  Refuses browser requests: any `Origin` header is 403, a non-JSON content
+  type is 415. Parses the raw body itself so malformed JSON
+  answers `-32700`, never a framework error page.
+  `app/controllers/mcp_controller.rb` (built by 008).
+- `Mcp::Tools` — MCP dispatch: validates `tools/call` arguments against
+  the named definition's JSON Schema (unknown key, missing required,
+  wrong type, enum/minimum/maximum all raise `Mcp::ToolError`, rendered
+  as `isError` results), then calls the tool module. Also owns
+  `find_product!`. `app/models/mcp/tools.rb` (built by 008).
+- `Mcp::ToolDefinitions` — the four tool definitions (name, title,
+  description with units, `inputSchema`, annotations), the `dip`/`Dip`/
+  `1.0.0` server identity, and the buy-only-when-eligible instructions.
+  `app/models/mcp/tool_definitions.rb` (built by 008).
+- `Mcp::ToolError` — caller-mistake errors rendered as tool errors
+  (unknown tool/product, invalid arguments); never a 500.
+  `app/models/mcp/tool_error.rb` (built by 008).
+- `Mcp::ProductPayload` — the one place product fields are named for MCP
+  payloads (integer cents plus currency, ISO-8601 UTC or null), shared by
+  list, show, and recheck. `app/models/mcp/product_payload.rb` (built by 008).
+- `Mcp::Tools::Products` — `list_products` (every product, id ascending,
+  optional status filter) and `show_product` (product fields plus the
+  last 20 observations). `app/models/mcp/tools/products.rb` (built by 008).
+- `Mcp::Tools::Alerts` — `list_alerts` (newest first, optional
+  unread-only, limit ≤ 50); reading never marks an alert read.
+  `app/models/mcp/tools/alerts.rb` (built by 008).
+- `Mcp::Tools::Rechecks` — `recheck_product`: synchronous
+  `Prices::Recheck` validation state; paused products are not scraped;
+  `eligible` only on a fresh price at or below the current target, re-read
+  after the scrape. `app/models/mcp/tools/rechecks.rb` (built by 008).
+- `Mcp::RecheckGate` — one MCP recheck at a time per process, 5 seconds
+  between scrapes; otherwise a "busy" `Mcp::ToolError`, never a wait.
+  `app/models/mcp/recheck_gate.rb` (built by 008).
 
 ### Target domain (to be built, name things this way)
 
@@ -264,6 +310,7 @@ file.
 | Multi-source orchestration | `app/services/<Noun>/<Verb>.rb` | `Klass.call(**kwargs)` wrapping `new(...).call`. Only when a use case spans several models *and* an external source. |
 | CLI and provider clients | `app/services/<provider>/` | Thin wrappers around an HTTP or CLI boundary (e.g. `app/services/nojx/`). No domain logic. |
 | HTTP boundary | `app/controllers/` | One resource per controller. Actions set instance variables and render the ERB template of the same name. Strong parameters, never the raw hash. |
+| MCP tools | `app/models/mcp/tools/<area>.rb` | Thin tool modules over models/services; definitions and dispatch in `app/models/mcp/tool_definitions.rb` and `app/models/mcp/tools.rb`. The only write is a recheck, and it writes only through `Prices::Recheck`. |
 | Access rules | — | None: Dip has no accounts and no authorization of any kind (user decision, 2026-11-24). A future access gate is a product decision that arrives in a feature doc and updates `§8`; one is never added silently. |
 | Background work | `app/jobs/<Namespace>/<Name>Job.rb` | `perform(id)`; `find_by` then `return unless`; the job calls a model or service, it holds no logic. |
 | Views | `app/views/<controller>/<action>.html.erb` | One template per action; repeated markup becomes a partial (`_product`, `_price`, `_thumbnail`). The layout renders `layouts/_site_header` and `layouts/_flash`. |
@@ -393,7 +440,9 @@ against this repo's own files. They override general style advice.
   everything. The only boundary is the network: Dip is self-hosted behind
   Thruster and must never be exposed to the public internet without an access
   gate — which would be a product decision arriving in a feature doc, never a
-  silent addition.
+  silent addition. The MCP endpoint (`POST /mcp`, 008) inherits exactly this trust: no token,
+  no session, reachable by anyone who can reach the app — and likewise never
+  to be exposed to the public internet as-is.
 - **Secrets:** Rails secrets in `config/credentials.yml.enc` with
   `config/master.key` (gitignored, excluded in `.dockerignore`); local
   non-secret config in `.env` (gitignored, loaded by `mise.toml`); deploy

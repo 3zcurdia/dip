@@ -13,6 +13,9 @@ Rails.application.routes.draw do
   end
   resource :imports, only: [ :new, :create ]
   resources :alerts, only: [ :index ]
+  post "/mcp" => "mcp#create"
+  get "/mcp" => "mcp#method_not_allowed"
+  delete "/mcp" => "mcp#method_not_allowed"
 
   namespace :admin do
     mount SolidErrors::Engine, at: "/solid_errors"

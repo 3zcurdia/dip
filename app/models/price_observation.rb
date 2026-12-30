@@ -38,6 +38,23 @@ class PriceObservation < ApplicationRecord
     end
   end
 
+  # Contract: { product_id => [first, latest] } for the given products, by
+  # observed_at then id; both are the same reading when there is only one, and
+  # a product with no reading has no key. Runs one query. Raises nothing.
+  def self.first_and_latest_by_product(product_ids)
+    ranked = where(product_id: product_ids).select(
+      "price_observations.*",
+      "ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY observed_at ASC, id ASC) AS oldest_rank",
+      "ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY observed_at DESC, id DESC) AS newest_rank"
+    )
+
+    from(ranked, :price_observations)
+      .where("oldest_rank = 1 OR newest_rank = 1")
+      .chronological
+      .group_by(&:product_id)
+      .transform_values { |readings| [ readings.first, readings.last ] }
+  end
+
   # Contract: rewrites every product's history so a run of consecutive
   # readings at one price holds at most its first and its last reading,
   # deleting the readings in between — the rule record_reading keeps from now
